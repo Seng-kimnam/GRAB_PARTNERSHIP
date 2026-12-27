@@ -2,6 +2,8 @@
 
 The agreement between backend, portal and bot. Every path starts with `/api/v1`. **Draft: FS1, FS2 and FS3 agree on it before building.**
 
+`GET /api/v1` answers `{ "ok": true }` without sign-in. It only shows that the backend is awake, the same as `/health`.
+
 Portal calls send `Authorization: Bearer <Supabase token>`. The server checks the token, then finds the person in `staff`.
 
 **Already working:** approve, approve a counter, counter offer, keep the offer, ask for info, decline, the Telegram webhook secret and the timer secret. **Still to build:** everything that starts with `GET`, chat and admin.
