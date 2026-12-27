@@ -70,3 +70,48 @@ def test_no_staff_group_yet(world, monkeypatch):
     monkeypatch.setattr(settings(), "telegram_staff_group_id", 0)
     reminders.run(NOW)
     assert world.sent == [] and world.tables["requests"][0]["staff_reminded_at"] is None
+
+
+def test_one_failing_reminder_does_not_stop_the_others(world, monkeypatch):
+    world.tables["requests"].insert(0, request("R0", "submitted", "2026-12-21T09:00:00+07:00"))
+
+    def send(chat, text):
+        if "R0" in text:
+            raise telegram.TelegramError("chat not found", error_code=400)
+        world.sent.append(text)
+        return 1
+    monkeypatch.setattr(telegram, "send_message", send)
+    reminders.run(NOW)
+    assert world.sent == ["Reminder: R1 Fair has waited 3 working days for review."]
+    assert len(world.sent_buttons) == 2
+    assert world.tables["requests"][0]["staff_reminded_at"] is None  # not sent, so the next run tries again
+
+
+def test_after_a_timeout_it_is_not_sent_again(world, monkeypatch):
+    tries = []
+
+    def send(chat, text):
+        tries.append(text)
+        raise telegram.TelegramError("timed out; result is unknown")
+    monkeypatch.setattr(telegram, "send_message", send)
+    reminders.run(NOW)
+    reminders.run(NOW)
+    assert len(tries) == 1
+
+
+def test_two_runs_at_the_same_time_send_once(world, monkeypatch):
+    def send(chat, text):
+        world.sent.append(text)
+        if len(world.sent) == 1:
+            reminders.run(NOW)  # the second run starts while the first one is still sending
+        return 1
+    monkeypatch.setattr(telegram, "send_message", send)
+    reminders.run(NOW)
+    assert len(world.sent) == 1 and len(world.sent_buttons) == 2
+
+
+def test_a_new_wait_gets_a_new_reminder(world):
+    world.tables["requests"][0]["staff_reminded_at"] = "2026-12-10T09:00:00+07:00"  # from before this status
+    reminders.run(NOW)
+    reminders.run(NOW)
+    assert len(world.sent) == 1
