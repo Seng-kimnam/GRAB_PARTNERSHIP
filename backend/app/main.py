@@ -5,7 +5,9 @@ from app.api.v1 import admin, conversations, files, internal, me, money, request
 from app.config import settings
 from app.security import CloudflareOnly
 
-app = FastAPI(title="Event Partner")
+# no public list of our endpoints on the live server
+hidden_docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if settings().environment == "production" else {}
+app = FastAPI(title="Event Partner", **hidden_docs)
 # only our portal may call the API from a browser
 app.add_middleware(
     CORSMiddleware,
