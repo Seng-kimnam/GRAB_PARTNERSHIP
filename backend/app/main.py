@@ -21,6 +21,7 @@ for part in (webhooks, me, requests, files, conversations, money, admin, interna
     app.include_router(part.router, prefix="/api/v1")
 
 
+@app.get("/", include_in_schema=False)
 @app.get("/health")
 def health() -> dict:
     return {"ok": True}

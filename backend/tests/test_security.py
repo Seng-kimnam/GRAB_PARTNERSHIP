@@ -179,3 +179,9 @@ def test_docs_are_hidden_in_production(monkeypatch):
 
 def test_docs_are_open_in_development(monkeypatch):
     assert start_app(monkeypatch, "development").get("/docs").status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/", "/health"])
+def test_the_main_address_says_the_backend_is_alive(client, path):
+    r = client.get(path)
+    assert (r.status_code, r.json()) == (200, {"ok": True})
