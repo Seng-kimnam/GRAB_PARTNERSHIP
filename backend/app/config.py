@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     # Cloudflare adds this to every request (D-63). Empty turns the check off, for your own computer
     origin_secret: str = ""
     frontend_url: str = "http://localhost:3000"
+    # "production" hides /docs, /redoc and /openapi.json
+    environment: str = "development"
 
     # needed later, by the person who builds that part
     r2_account_id: str = ""

@@ -1,4 +1,6 @@
 """The first checks from docs/SECURITY.md. No real services are called."""
+import runpy
+
 import pytest
 from fastapi import Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -161,3 +163,19 @@ def test_the_header_does_not_replace_the_sign_in(behind_cloudflare):
 def test_no_origin_secret_means_no_check(client):
     assert settings().origin_secret == ""
     assert client.get("/health", headers={"X-Origin-Secret": "anything"}).status_code == 200
+
+
+def start_app(monkeypatch, environment):
+    """A fresh copy of the real app, because the docs are chosen when it starts."""
+    monkeypatch.setattr(settings(), "environment", environment)
+    return TestClient(runpy.run_module("app.main")["app"])
+
+
+def test_docs_are_hidden_in_production(monkeypatch):
+    live = start_app(monkeypatch, "production")
+    assert [live.get(p).status_code for p in ("/docs", "/redoc", "/openapi.json")] == [404, 404, 404]
+    assert live.get("/health").json() == {"ok": True}
+
+
+def test_docs_are_open_in_development(monkeypatch):
+    assert start_app(monkeypatch, "development").get("/docs").status_code == 200
