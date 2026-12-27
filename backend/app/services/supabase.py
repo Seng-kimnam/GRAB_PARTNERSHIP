@@ -217,8 +217,14 @@ def fail_job(job_id: int, error: str) -> None:
 
 
 def stuck_jobs(started_before: str) -> list[dict]:
-    return (db().table("processing_jobs").select("id,kind,input,tries").eq("state", "running")
+    return (db().table("processing_jobs").select("id,kind,input,tries,started_at").eq("state", "running")
             .lt("started_at", started_before).execute().data)
+
+
+def claim_stuck(job: dict) -> bool:
+    """Only one of two runs at the same time gets a stuck job."""
+    return bool(db().table("processing_jobs").update({"started_at": _now()}).eq("id", job["id"]).eq("state", "running")
+                .eq("started_at", job["started_at"]).execute().data)
 
 
 def add_job(kind: str, unique_key: str, data: dict) -> None:
