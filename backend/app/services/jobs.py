@@ -104,7 +104,8 @@ def _failed(job: dict, tries: int, error: str) -> None:
 def run() -> int:
     """Returns how many jobs were done."""
     for job in supabase.stuck_jobs((datetime.now(timezone.utc) - STUCK_AFTER).isoformat()):
-        _failed(job, job["tries"], "stopped in the middle")
+        if supabase.claim_stuck(job):
+            _failed(job, job["tries"], "stopped in the middle")
     done = 0
     for job in supabase.due_jobs(list(HANDLERS), PER_RUN):
         if not supabase.claim_job(job):

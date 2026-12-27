@@ -177,3 +177,25 @@ def test_timer_endpoint_runs_the_jobs(db, monkeypatch):
     from app.main import app
     r = TestClient(app).post("/api/v1/internal/run-jobs", headers={"X-Cron-Secret": "test-cron-secret-1"})
     assert r.json() == {"ok": True, "jobs": 1}
+
+
+def test_jobs_still_run_when_closing_and_reminders_fail(db, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services import reminders
+
+    def broken():
+        raise RuntimeError("database problem")
+    broken.__name__ = "broken"
+    monkeypatch.setattr(supabase, "close_due", broken)
+    monkeypatch.setattr(reminders, "run", broken)
+    r = TestClient(app).post("/api/v1/internal/run-jobs", headers={"X-Cron-Secret": "test-cron-secret-1"})
+    assert r.status_code == 200 and r.json() == {"ok": True, "jobs": 1}
+
+
+def test_two_runs_do_not_both_handle_a_stuck_job(db, monkeypatch):
+    job = db.tables["processing_jobs"][0]
+    job.update(state="running", started_at="2026-12-25T00:00:00+00:00", tries=3)
+    seen = supabase.stuck_jobs("2026-12-25T01:00:00+00:00")
+    assert [supabase.claim_stuck(seen[0]), supabase.claim_stuck(seen[0])] == [True, False]
