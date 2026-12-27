@@ -346,8 +346,10 @@ def offers_to_remind(ends_before: str) -> list[dict]:
     return [r for r in rows if r["delivered_at"]]
 
 
-def mark_reminded(table: str, column: str, row_id, at: str) -> None:
-    db().table(table).update({column: at}).eq("id", row_id).execute()
+def swap_reminded(table: str, column: str, row_id, old: str | None, new: str | None) -> bool:
+    """Changes the date only if it is still `old`. False: another run was first."""
+    update = db().table(table).update({column: new}).eq("id", row_id)
+    return bool((update.is_(column, "null") if old is None else update.eq(column, old)).execute().data)
 
 
 def add_bot_message(organizer_id: str, request_id: str, body: str) -> None:

@@ -3,6 +3,7 @@
 Closing is done by close_due() in the database. Telling the organizer about it is FS3's tell_event job.
 """
 import logging
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -24,6 +25,26 @@ def working_days(since: datetime, now: datetime) -> int:
     return count
 
 
+def _once(table: str, column: str, row_id, old: str | None, now: datetime, send: Callable[[], object]) -> None:
+    """Saves the date first, then sends, so two runs at the same time never send the same reminder twice.
+
+    If the reminder clearly was not sent, the date goes back and the next run tries again. After a timeout nobody knows
+    if it arrived, so it is not sent again. One failing reminder never stops the others.
+    """
+    mark = now.isoformat()
+    try:
+        if not supabase.swap_reminded(table, column, row_id, old, mark):
+            return
+        try:
+            send()
+        except Exception as error:
+            if not (isinstance(error, telegram.TelegramError) and error.error_code is None):
+                supabase.swap_reminded(table, column, row_id, mark, old)
+            raise
+    except Exception as error:  # only the type: the text of an error can hold personal data
+        log.warning("reminder for %s failed: %s", table, type(error).__name__)
+
+
 def _staff(now: datetime) -> None:
     group = settings().telegram_staff_group_id
     if not group or not supabase.get_settings()["group_alerts"]:
@@ -39,22 +60,20 @@ def _staff(now: datetime) -> None:
             what = "review" if r["status"] == "submitted" else "an answer to their reply"
             due, why = working_days(since, now) >= 3, f"has waited 3 working days for {what}"
         if due:
-            telegram.send_message(group, f"Reminder: {r['code']} {r['name']} {why}.")
-            supabase.mark_reminded("requests", "staff_reminded_at", r["id"], now.isoformat())
+            text = f"Reminder: {r['code']} {r['name']} {why}."
+            _once("requests", "staff_reminded_at", r["id"], r["staff_reminded_at"], now, lambda: telegram.send_message(group, text))
 
 
 def _organizers(now: datetime) -> None:
     for q in supabase.questions_to_remind((now - timedelta(days=2)).isoformat()):
         r = supabase.get_request(q["request_id"])
         if r and r["status"] == "info":
-            bot_reminders.remind_info(q["id"])
-            supabase.mark_reminded("info_requests", "reminded_at", q["id"], now.isoformat())
+            _once("info_requests", "reminded_at", q["id"], None, now, lambda: bot_reminders.remind_info(q["id"]))
     for o in supabase.offers_to_remind((now + OFFER_REMINDER_BEFORE).isoformat()):
         ends = datetime.fromisoformat(o["ends_at"])
         r = supabase.get_request(o["request_id"])
         if r and ends > now:
-            bot_reminders.remind_offer(o["id"])
-            supabase.mark_reminded("offers", "reminded_at", o["id"], now.isoformat())
+            _once("offers", "reminded_at", o["id"], None, now, lambda: bot_reminders.remind_offer(o["id"]))
     bot_reminders.tell_busy_due(now)
 
 
