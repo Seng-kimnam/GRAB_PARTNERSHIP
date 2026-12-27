@@ -13,7 +13,7 @@ export function PackageChoice({ packages, budgetLeft, value, onChange }: { packa
       {packages.map((p) => {
         const over = p.amount > budgetLeft;
         return (
-          <label key={p.id} className={cn("flex min-h-11 cursor-pointer gap-3 rounded-md border p-3", value === p.id && "border-primary bg-selected", over && "cursor-default opacity-60")}>
+          <label key={p.id} className={cn("flex min-h-11 min-w-0 cursor-pointer gap-3 rounded-md border p-3", value === p.id && "border-primary bg-selected text-selected-foreground", over && "cursor-default opacity-60")}>
             <RadioGroupItem value={String(p.id)} disabled={over} className="mt-0.5" />
             <span className="min-w-0">
               <b className="block">{p.name}, {money(p.amount)}</b>

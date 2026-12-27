@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { money } from "@/lib/format";
 import { notify } from "@/lib/notifications";
+import { cn } from "@/lib/utils";
 
 // Change this to false when the budget and staff endpoints are ready.
 const USE_SAMPLE_DATA = true;
@@ -45,7 +46,7 @@ function Stat({ label, value, help, tone }: { label: string; value: string; help
   return (
     <div className="grid gap-1 rounded-lg border bg-card p-4">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <strong className={tone ?? "text-title"}>{value}</strong>
+      <strong className={cn("text-title tabular-nums", tone)}>{value}</strong>
       <span className="text-xs text-muted-foreground">{help}</span>
     </div>
   );
@@ -136,7 +137,7 @@ export function BudgetPage() {
             <Field label="Quiet hours" type="number" min="0" value={draft.quiet_hours} onChange={(event) => setDraft({ ...draft, quiet_hours: Number(event.target.value) })} />
             <Field label="Contact days" type="number" min="1" value={draft.contact_days} onChange={(event) => setDraft({ ...draft, contact_days: Number(event.target.value) })} />
           </div>
-          <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={draft.group_alerts} onChange={(event) => setDraft({ ...draft, group_alerts: event.target.checked })} /> Send staff group alerts</label>
+          <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" className="size-4 shrink-0 rounded border-input accent-primary" checked={draft.group_alerts} onChange={(event) => setDraft({ ...draft, group_alerts: event.target.checked })} /> Send staff group alerts</label>
           {saveError && <p role="alert" className="text-sm font-semibold text-danger">{saveError}</p>}
           <Button type="button" className="w-fit" disabled={saving} onClick={() => void saveSettings()}>{saving ? "Saving…" : "Save budget settings"}</Button>
         </section>

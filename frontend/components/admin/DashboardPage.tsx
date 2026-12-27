@@ -17,7 +17,7 @@ async function loadDashboard() {
 }
 
 function Summary({ label, value, help }: { label: string; value: string; help: string }) {
-  return <div className="grid gap-1 rounded-lg border bg-card p-4"><span className="text-xs text-muted-foreground">{label}</span><strong className="text-title">{value}</strong><span className="text-xs text-muted-foreground">{help}</span></div>;
+  return <div className="grid gap-1 rounded-lg border bg-card p-4"><span className="text-xs text-muted-foreground">{label}</span><strong className="text-title tabular-nums">{value}</strong><span className="text-xs text-muted-foreground">{help}</span></div>;
 }
 
 export function DashboardPage() {
@@ -49,7 +49,7 @@ export function DashboardPage() {
     <section className="grid gap-6">
       <PageTitle>Dashboard</PageTitle>
       <section className="grid gap-3"><div><h2 className="font-bold">What is waiting</h2><p className="text-sm text-muted-foreground">The next items for staff to review.</p></div><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Summary label="To review" value={String(dashboard.waiting_review)} help="New requests" /><Summary label="Waiting for info" value={String(dashboard.waiting_info)} help="Organizer replies" /><Summary label="Open offers" value={String(dashboard.open_offers)} help="Waiting for an answer" /><Summary label="Low scores" value={String(dashboard.low_scores)} help="Still need a decision" /></div></section>
-      <section className="grid gap-2 rounded-lg border bg-good-soft p-4 text-good"><span className="text-xs">Budget left</span><strong className="text-title">{money(dashboard.budget_left)}</strong><span className="text-sm">Available to approve or offer this month.</span></section>
+      <section className="grid gap-2 rounded-lg border bg-good-soft p-4 text-good"><span className="text-xs">Budget left</span><strong className="text-title tabular-nums">{money(dashboard.budget_left)}</strong><span className="text-sm">Available to approve or offer this month.</span></section>
     </section>
   </AdminOnly>;
 }

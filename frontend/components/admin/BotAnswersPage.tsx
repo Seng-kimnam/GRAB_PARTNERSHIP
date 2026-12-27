@@ -6,6 +6,7 @@ import { Empty, Failed, Loading } from "@/components/PageState";
 import { PageTitle } from "@/components/PageTitle";
 import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api } from "@/lib/api";
 import { notify } from "@/lib/notifications";
 
@@ -145,12 +146,12 @@ export function BotAnswersPage() {
 
   return <AdminOnly>
     <section className="grid gap-6">
-      <PageTitle actions={<Button type="button" onClick={startAdd}>Add answer</Button>}>Bot answers</PageTitle>
+      <PageTitle actions={<Button type="button" variant={adding || editingId !== undefined ? "outline" : "default"} onClick={startAdd}>Add answer</Button>}>Bot answers</PageTitle>
       {answers?.length === 0 && !adding && <Empty>No bot answers yet.</Empty>}
       <div className="grid gap-3">
         {answers?.map((answer) => (
           <article key={answer.id} className="grid gap-3 rounded-lg border bg-card p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h2 className="font-bold">{answer.question}</h2><p className="mt-1">{answer.answer}</p></div><span className="text-xs text-muted-foreground">Position {answer.position}</span></div>
+            <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><h2 className="font-bold">{answer.question}</h2><p className="mt-1">{answer.answer}</p></div><span className="shrink-0 text-xs text-muted-foreground">Position {answer.position}</span></div>
             <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => startEdit(answer)}>Edit answer</Button>{removingId === answer.id ? <><Button type="button" variant="destructive" disabled={saving} onClick={() => void removeAnswer(answer.id)}>Remove answer</Button><Button type="button" variant="ghost" onClick={() => setRemovingId(undefined)}>Cancel</Button></> : <Button type="button" variant="ghost" onClick={() => setRemovingId(answer.id)}>Remove</Button>}</div>
           </article>
         ))}
@@ -160,10 +161,10 @@ export function BotAnswersPage() {
           <h2 className="font-bold">{editingId ? "Edit answer" : "Add answer"}</h2>
           <Field label="Question" value={draft.question} onChange={(event) => setDraft({ ...draft, question: event.target.value })} />
           <label className="grid gap-1.5 text-xs text-muted-foreground" htmlFor="answer-text">Answer</label>
-          <textarea id="answer-text" className="min-h-24 rounded-md border border-input bg-transparent px-3 py-2 text-base outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" value={draft.answer} onChange={(event) => setDraft({ ...draft, answer: event.target.value })} />
+          <Textarea id="answer-text" className="min-h-24" value={draft.answer} onChange={(event) => setDraft({ ...draft, answer: event.target.value })} />
           <Field label="Other words, separated by commas" value={draft.other_words} onChange={(event) => setDraft({ ...draft, other_words: event.target.value })} />
           <Field label="Position" type="number" min="0" value={draft.position} onChange={(event) => setDraft({ ...draft, position: Number(event.target.value) })} />
-          <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={draft.show_as_button} onChange={(event) => setDraft({ ...draft, show_as_button: event.target.checked })} /> Show as a button in the bot</label>
+          <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" className="size-4 shrink-0 rounded border-input accent-primary" checked={draft.show_as_button} onChange={(event) => setDraft({ ...draft, show_as_button: event.target.checked })} /> Show as a button in the bot</label>
           {(!draft.question.trim() || !draft.answer.trim()) && <p className="text-sm font-semibold text-danger">Question and answer are required.</p>}
           {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
           <div className="flex flex-wrap gap-2"><Button type="button" disabled={saving || !draft.question.trim() || !draft.answer.trim()} onClick={() => void saveAnswer()}>{saving ? "Saving…" : "Save answer"}</Button><Button type="button" variant="outline" onClick={closeForm}>Cancel</Button></div>

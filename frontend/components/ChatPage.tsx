@@ -92,15 +92,15 @@ function ConversationList({ conversations, selectedId, onSelect }: {
           type="button"
           onClick={() => onSelect(conversation.organizer_id)}
           className={cn(
-            "grid min-h-20 gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            selectedId === conversation.organizer_id && "border-primary bg-selected",
+            "grid min-h-20 min-w-0 gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            selectedId === conversation.organizer_id && "border-primary bg-selected text-selected-foreground hover:bg-selected",
           )}
         >
-          <span className="flex items-center gap-2 font-bold">
-            {conversation.name}
-            {conversation.waiting && <span className="rounded-full bg-wait-soft px-2 py-0.5 text-xs text-wait">Waiting</span>}
+          <span className="flex flex-wrap items-center gap-2 font-bold">
+            <span className="min-w-0 truncate">{conversation.name}</span>
+            {conversation.waiting && <span className="shrink-0 rounded-full bg-wait-soft px-2 py-0.5 text-xs text-wait">Waiting</span>}
           </span>
-          <span className="text-xs text-muted-foreground">{conversation.org} · {day(conversation.at)}</span>
+          <span className={cn("truncate text-xs", selectedId === conversation.organizer_id ? "text-selected-foreground/80" : "text-muted-foreground")}>{conversation.org} · {day(conversation.at)}</span>
           <span className="truncate text-sm">{conversation.last}</span>
         </button>
       ))}
@@ -121,7 +121,7 @@ function ConversationView({ conversation, messages, loading, failed, onRetry, on
   }
 
   return (
-    <section className="grid min-h-[28rem] grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-lg border bg-card">
+    <section className="grid min-h-112 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-lg border bg-card">
       <header className="flex items-center gap-3 border-b p-4">
         <Button type="button" variant="ghost" size="icon" className="lg:hidden" onClick={onBack} aria-label="Back to conversations">
           <ArrowLeft aria-hidden="true" />
@@ -233,12 +233,12 @@ export function ChatPage() {
       {listLoaded && listFailed && <Failed onRetry={retry}>We can’t load the conversations. Please check your connection and try again.</Failed>}
       {listLoaded && !listFailed && conversations?.length === 0 && <Empty>No conversations yet. Organizer messages will appear here.</Empty>}
       {listLoaded && !listFailed && conversations && conversations.length > 0 && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
-          <section className={cn("grid content-start gap-3", !showList && "hidden lg:grid")}>
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
+          <section className={cn("grid min-w-0 content-start gap-3", !showList && "hidden lg:grid")}>
             <h2 className="font-bold">Conversations</h2>
             <ConversationList conversations={conversations} selectedId={selectedId} onSelect={selectConversation} />
           </section>
-          <div className={cn(showList && "hidden lg:block")}>
+          <div className={cn("min-w-0", showList && "hidden lg:block")}>
             <ConversationView conversation={selected} messages={messages} loading={!messagesLoaded} failed={messagesFailed} onRetry={() => setMessagesRetryKey((key) => key + 1)} onBack={backToList} />
           </div>
         </div>

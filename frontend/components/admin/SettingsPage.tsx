@@ -65,7 +65,7 @@ export function SettingsPage() {
           <Field label="Quiet hours" type="number" min="0" value={draft.quiet_hours} onChange={(event) => setDraft({ ...draft, quiet_hours: Number(event.target.value) })} />
           <Field label="Contact days" type="number" min="1" value={draft.contact_days} onChange={(event) => setDraft({ ...draft, contact_days: Number(event.target.value) })} />
         </div>
-        <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={draft.group_alerts} onChange={(event) => setDraft({ ...draft, group_alerts: event.target.checked })} /> Send staff group alerts</label>
+        <label className="flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" className="size-4 shrink-0 rounded border-input accent-primary" checked={draft.group_alerts} onChange={(event) => setDraft({ ...draft, group_alerts: event.target.checked })} /> Send staff group alerts</label>
         {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
         <Button type="button" className="w-fit" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save settings"}</Button>
       </section>

@@ -121,7 +121,7 @@ export function RequestsPage() {
   const requests = useMemo(() => result?.items ?? [], [result]);
 
   return (
-    <section className="grid gap-4">
+    <section className="grid min-w-0 gap-4">
       <PageTitle>Requests</PageTitle>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
@@ -137,7 +137,7 @@ export function RequestsPage() {
           />
         </label>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>Sort by</span>
+          <span className="shrink-0 whitespace-nowrap">Sort by</span>
           <Select value={sort} onValueChange={(value) => setSort(value as SortOrder)}>
             <SelectTrigger aria-label="Sort requests" className="w-full sm:w-44">
               <SelectValue />

@@ -119,7 +119,7 @@ export function ScoringPage() {
       <section className="grid gap-3">
         <div><h2 className="font-bold">Score weights</h2><p className="text-sm text-muted-foreground">Code gives each request a score out of 100. These weights apply to new requests.</p></div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {WEIGHT_LABELS.map(([key, label]) => <div key={key} className="grid gap-1 rounded-lg border bg-card p-4"><span className="text-xs text-muted-foreground">{label}</span><strong className="text-title">{scoring[key]}</strong><span className="text-xs text-muted-foreground">points out of 100</span></div>)}
+          {WEIGHT_LABELS.map(([key, label]) => <div key={key} className="grid gap-1 rounded-lg border bg-card p-4"><span className="text-xs text-muted-foreground">{label}</span><strong className="text-title tabular-nums">{scoring[key]}</strong><span className="text-xs text-muted-foreground">points out of 100</span></div>)}
         </div>
       </section>
       <section className="grid gap-3 rounded-lg border bg-card p-4">

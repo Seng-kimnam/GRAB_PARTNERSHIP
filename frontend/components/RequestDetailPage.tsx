@@ -12,6 +12,7 @@ import { PackageChoice } from "@/components/PackageChoice";
 import { RequestColumns, RequestTicket } from "@/components/RequestTicket";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api, approve, approveCounter, askInfo, counterOffer, decline, keepOffer } from "@/lib/api";
 import { day, money } from "@/lib/format";
 import { notify } from "@/lib/notifications";
@@ -150,6 +151,7 @@ function DecisionActions({
   selectedPackage,
   approving,
   approvalError,
+  formOpen,
   onPackageChange,
   onApprove,
   onAction,
@@ -158,6 +160,7 @@ function DecisionActions({
   selectedPackage?: number;
   approving: boolean;
   approvalError?: string;
+  formOpen: boolean;
   onPackageChange: (id: number) => void;
   onApprove: () => void;
   onAction: (action: ActionName) => void;
@@ -176,6 +179,7 @@ function DecisionActions({
         <Button
           type="button"
           size="lg"
+          variant={formOpen ? "outline" : "default"}
           disabled={approving || (needsPackage && selectedPackage === undefined)}
           onClick={onApprove}
         >
@@ -187,10 +191,10 @@ function DecisionActions({
           key={action}
           type="button"
           size="lg"
-          variant={action === "approve" ? "default" : action === "decline" ? "destructive" : "outline"}
+          variant="outline"
           onClick={() => onAction(action as ActionName)}
         >
-          {action === "approve" && request.organizer_said?.kind === "counter_offer" ? "Approve their counter" : actionLabel(action, request)}
+          {actionLabel(action, request)}
         </Button>
       ))}
     </>
@@ -215,17 +219,17 @@ function DecisionForms({ activeAction, busy, error, onSubmit, onCancel }: {
     const amountNumber = Number(amount);
     const valid = /^\d+$/.test(amount) && amountNumber >= 0 && includes.trim().length > 0;
     return (
-      <div className="grid gap-3 rounded-lg border bg-muted/30 p-3">
+      <div className="grid min-w-0 gap-3 rounded-lg border bg-muted/30 p-3">
         <h3 className="font-bold">Counter offer</h3>
         {!preview ? <>
           <Field label="Amount, in USD" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ""))} placeholder="4000" error={amount && !/^\d+$/.test(amount) ? "Enter a whole number, like 4000." : undefined} />
           <label className="grid gap-1.5 text-xs text-muted-foreground" htmlFor="counter-includes">What it includes</label>
-          <textarea id="counter-includes" className="min-h-20 rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" value={includes} onChange={(event) => setIncludes(event.target.value)} placeholder="Banner logo and promo codes" />
+          <Textarea id="counter-includes" className="min-h-20" value={includes} onChange={(event) => setIncludes(event.target.value)} placeholder="Banner logo and promo codes" />
           {includes.trim().length === 0 && amount !== "" && <p className="text-sm font-semibold text-danger">Tell the organizer what is included.</p>}
-          <Button type="button" size="lg" disabled={!valid} onClick={() => setPreview(true)}>Preview counter offer</Button>
+          <Button type="button" size="lg" className="h-auto min-h-12 w-full py-2.5 whitespace-normal text-center sm:min-h-11" disabled={!valid} onClick={() => setPreview(true)}>Preview counter offer</Button>
         </> : <>
           <OrganizerSaid label="Preview — nothing has been sent yet:">{money(amountNumber)} · {includes.trim()}</OrganizerSaid>
-          <div className="grid gap-2 sm:grid-cols-2"><Button type="button" variant="outline" onClick={() => setPreview(false)}>Back to edit</Button><Button type="button" disabled={busy} onClick={() => onSubmit("counter", amount, includes.trim())}>{busy ? "Sending…" : "Send counter offer"}</Button></div>
+          <div className="grid gap-2 sm:grid-cols-2"><Button type="button" variant="outline" className="h-auto min-h-11 w-full py-2 whitespace-normal text-center sm:min-h-10" onClick={() => setPreview(false)}>Back to edit</Button><Button type="button" className="h-auto min-h-11 w-full py-2 whitespace-normal text-center sm:min-h-10" disabled={busy} onClick={() => onSubmit("counter", amount, includes.trim())}>{busy ? "Sending…" : "Send counter offer"}</Button></div>
         </>}
         {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
@@ -234,32 +238,32 @@ function DecisionForms({ activeAction, busy, error, onSubmit, onCancel }: {
   }
 
   if (activeAction === "info") return (
-    <div className="grid gap-3 rounded-lg border bg-muted/30 p-3">
+    <div className="grid min-w-0 gap-3 rounded-lg border bg-muted/30 p-3">
       <h3 className="font-bold">Ask for info</h3>
       <label className="grid gap-1.5 text-xs text-muted-foreground" htmlFor="info-question">Question for the organizer</label>
-      <textarea id="info-question" className="min-h-20 rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Which audience estimate is confirmed?" />
+      <Textarea id="info-question" className="min-h-20" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Which audience estimate is confirmed?" />
       {question.trim().length === 0 && <p className="text-sm text-muted-foreground">Write one clear question.</p>}
-      <Button type="button" size="lg" disabled={busy || question.trim().length === 0} onClick={() => onSubmit("info", question.trim())}>{busy ? "Sending…" : "Send question"}</Button>
+      <Button type="button" size="lg" className="h-auto min-h-12 w-full py-2.5 whitespace-normal text-center sm:min-h-11" disabled={busy || question.trim().length === 0} onClick={() => onSubmit("info", question.trim())}>{busy ? "Sending…" : "Send question"}</Button>
       {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
       <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
     </div>
   );
 
   if (activeAction === "decline") return (
-    <div className="grid gap-3 rounded-lg border border-danger/30 bg-danger-soft/30 p-3">
+    <div className="grid min-w-0 gap-3 rounded-lg border border-danger/30 bg-danger-soft/30 p-3">
       <h3 className="font-bold">Decline request</h3>
       <p className="text-sm text-muted-foreground">Choose the reason the organizer will see.</p>
-      <div className="grid gap-2">{DECLINE_REASONS.map((item) => <Button key={item} type="button" variant={reason === item ? "secondary" : "outline"} className="justify-start text-left" onClick={() => setReason(item)}>{item}</Button>)}</div>
-      <Button type="button" size="lg" variant="destructive" disabled={busy || !reason} onClick={() => onSubmit("decline", reason)}>{busy ? "Sending…" : "Decline and send reason"}</Button>
+      <div className="grid min-w-0 gap-2">{DECLINE_REASONS.map((item) => <Button key={item} type="button" variant={reason === item ? "secondary" : "outline"} className="h-auto min-h-11 w-full justify-start py-2 text-left whitespace-normal sm:min-h-10" onClick={() => setReason(item)}>{item}</Button>)}</div>
+      <Button type="button" size="lg" variant="destructive" className="h-auto min-h-12 w-full py-2.5 whitespace-normal text-center sm:min-h-11" disabled={busy || !reason} onClick={() => onSubmit("decline", reason)}>{busy ? "Sending…" : "Decline and send reason"}</Button>
       {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
       <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
     </div>
   );
 
   return (
-    <div className="grid gap-3 rounded-lg border bg-muted/30 p-3">
+    <div className="grid min-w-0 gap-3 rounded-lg border bg-muted/30 p-3">
       <p className="text-sm">Send our current offer again to the organizer.</p>
-      <Button type="button" size="lg" disabled={busy} onClick={() => onSubmit("keep", "")}>{busy ? "Sending…" : "Keep our offer"}</Button>
+      <Button type="button" size="lg" className="h-auto min-h-12 w-full py-2.5 whitespace-normal text-center sm:min-h-11" disabled={busy} onClick={() => onSubmit("keep", "")}>{busy ? "Sending…" : "Keep our offer"}</Button>
       {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
       <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
     </div>
@@ -441,7 +445,7 @@ export function RequestDetailPage({ id }: { id: string }) {
               <Rules checks={request.rule_checks} />
               <ScoreDetails request={request} />
               {request.rival_app && (
-                <section className="grid gap-1.5 rounded-lg border border-ring-highlight p-4">
+                <section className="grid gap-1.5 rounded-lg border border-highlight p-4">
                   <h2 className="font-bold">Another ride app</h2>
                   <p>{request.rival_app} is named as a sponsor in the proposal. This does not change the score.</p>
                 </section>
@@ -464,6 +468,7 @@ export function RequestDetailPage({ id }: { id: string }) {
                   selectedPackage={selectedPackage}
                   approving={approving}
                   approvalError={approvalError}
+                  formOpen={activeAction !== undefined}
                   onPackageChange={(packageId) => {
                     setSelectedPackage(packageId);
                     setApprovalError(undefined);
