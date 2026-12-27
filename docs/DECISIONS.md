@@ -4,6 +4,7 @@ The newest is at the top. When something changes, add a new line. Do not edit ol
 
 | ID | Date | Decision | Why |
 |---|---|---|---|
+| D-63 | 27 Dec 2026 | People reach the backend only through a free address on Cloudflare, https://api.event-partner.workers.dev. A small program there, `cloudflare/worker.js`, adds a secret header to every request. Without it the backend answers 403, so the onrender.com address is closed. The portal stays on Vercel | It hides the backend and costs nothing. A domain of our own can be added later |
 | D-62 | 26 Dec 2026 | Online check: after Confirm, a job searches the web for the event and the organization with Tavily (free plan, no card). Gemini picks the results that match. Staff see links, or "We couldn't find this online". It is only information: it never changes the score, hides a button or declines a request | Nothing in the app checked if a proposal is real. Google Search through Gemini needs billing, and we use the free plan |
 | D-61 | 26 Dec 2026 | No minimum number of people, and no 50% count. Three rules stay, only as warnings: 4 weeks, any of the 25 provinces and cities, a type on our list. Staff still see the number of people. Replaces D-49 | One number does not fit every event: a good conference can have fewer than 500 people. Nobody can check the 50% before the event |
 | D-60 | 26 Dec 2026 | The made-up test PDFs and their answers are saved in Git, in `samples/`. Real events are not | Everyone tests with the same files |

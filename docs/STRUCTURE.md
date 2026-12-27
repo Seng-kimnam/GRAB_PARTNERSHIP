@@ -40,6 +40,8 @@ event-partner/
 │   ├── public/             logo.svg
 │   └── lib/                api.ts, supabase.ts, status.ts, format.ts, utils.ts
 │
+├── cloudflare/             the front door of the backend, with its settings    FS1
+│
 ├── db/
 │   ├── migrations/         001_init, 002_ai_rules, 003 ...            FS1
 │   └── tests/              runs the whole flow, no real database     FS1

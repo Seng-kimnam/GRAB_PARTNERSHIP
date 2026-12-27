@@ -4,8 +4,10 @@ Look here first. If you fix something new, add it.
 
 | Problem | Try this |
 |---|---|
-| **The bot does not answer** | Open `/health` on Render. If it is slow, the free server was asleep, so wait a minute. Then check the webhook: `https://api.telegram.org/bot<token>/getWebhookInfo`, in your own browser only |
-| The webhook says 403 | `TELEGRAM_WEBHOOK_SECRET` in Render must be the same as `secret_token` in `setWebhook` |
+| **The bot does not answer** | Open `https://api.event-partner.workers.dev/health`. If it is slow, the free server was asleep, so wait a minute. Then check the webhook: `https://api.telegram.org/bot<token>/getWebhookInfo`, in your own browser only |
+| The webhook says 403 | The webhook must use the workers.dev address, not the onrender.com address. `TELEGRAM_WEBHOOK_SECRET` in Render must be the same as `secret_token` in `setWebhook` |
+| Everything on the backend says 403 `Forbidden` | On the onrender.com address this is correct. On the workers.dev address, `ORIGIN_SECRET` in Render must be the same as `ORIGIN_SECRET` in the Cloudflare Worker `api` |
+| Everything on the backend says `Error 1027` | The free 100,000 requests of today are used. It works again at 07:00 in Phnom Penh |
 | The bot answers two times | Two servers use the same bot. Use a separate test bot on your computer |
 | **"Reading your proposal…" and nothing more** | Look at `processing_jobs`: is the job `failed`? Read `error`. Is the timer in Supabase running? |
 | Jobs stay `waiting` | The timer is off, or `CRON_SECRET` is different. See `db/migrations/cron.sql.example` |

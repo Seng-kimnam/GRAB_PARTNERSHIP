@@ -1,6 +1,6 @@
 # Setup
 
-FS1 does steps 1 to 5. FS2 puts the portal online in step 6. Then everyone does step 6 or 7 on their own computer.
+FS1 does steps 1 to 5, and later step 9. FS2 puts the portal online in step 6. Then everyone does step 6 or 7 on their own computer.
 
 ## 1. Repo
 - Push these files to `main`.
@@ -70,11 +70,29 @@ To check that R2, Supabase, Telegram, Gemini, OpenRouter and Render all work wit
 cd db/tests && npm ci && npm test    # 92 checks pass
 ```
 
+## 9. Hide the backend behind Cloudflare
+People use `https://api.event-partner.workers.dev`. It is free and needs no domain. A small program there, `cloudflare/worker.js`, adds a secret header and passes every request to Render. Keep this order: the last step closes the Render address for everyone, also for Telegram.
+
+1. **Cloudflare:** a Worker with the name `api`. The code is `cloudflare/worker.js` and the settings are in `cloudflare/wrangler.toml`. `ORIGIN_SECRET` is not in a file, only in Cloudflare. This step is done since 27 Dec 2026.
+2. **Vercel:** `NEXT_PUBLIC_API_URL=https://api.event-partner.workers.dev/api/v1`, then deploy again.
+3. **Telegram:** run `setWebhook` from step 5 again with `https://api.event-partner.workers.dev/api/v1/webhooks/telegram`. For the timer, `backend_url` in Supabase Vault is `https://api.event-partner.workers.dev`.
+4. **The secret**, last. Do this in one go, because Cloudflare never shows a secret again:
+   - Make a new one: `openssl rand -hex 24 | pbcopy`. On a Mac this copies it without showing it.
+   - Cloudflare first: Workers & Pages, `api`, Settings, Variables and Secrets, Edit. Paste it as the value of `ORIGIN_SECRET` and press Deploy.
+   - Then Render: Environment, `ORIGIN_SECRET` with the same value, and save.
+
+Check that `https://YOUR-APP.onrender.com/health` says 403, `https://api.event-partner.workers.dev/health` says ok, and the bot answers. To open the Render address again, empty `ORIGIN_SECRET` in Render.
+
+When you change something in `cloudflare/`, put it live with `cd cloudflare && npx wrangler deploy`. Nothing does this by itself. It keeps the secret.
+
+Do not set a Health Check Path in Render. That check does not come through Cloudflare, so it gets 403 and every deploy fails.
+
 ## Which key goes where
 | Key | Where |
 |---|---|
 | Supabase publishable key | `frontend/.env.local` and Vercel. It is safe to be seen |
 | Supabase **secret** key, Telegram, R2, Gemini, OpenRouter, Tavily, `CRON_SECRET` | `backend/.env` and Render. **Never** in `frontend/`, Git or a chat |
+| `ORIGIN_SECRET` | The Cloudflare Worker `api` and Render. Empty on your computer |
 
 ## Share keys safely
 Use a password manager. Never send keys in Telegram, in an AI chat or in Git.

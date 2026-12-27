@@ -32,7 +32,7 @@ The portal uses Supabase only to sign in. All data goes through FastAPI, and sec
 | Reading AI | Gemini 3.5 Flash-Lite | PDF read, question matching, picking the web results that match |
 | Advice AI | Jev 1.16 through OpenRouter, LangGraph | Advice for staff |
 | Web search | Tavily, free plan | Online check for staff |
-| Hosting | Render (backend), Vercel (frontend) | |
+| Hosting | Render (backend), Vercel (frontend) | A small free program on Cloudflare is in front of the backend |
 | Tests | pytest, GitHub Actions | |
 
 ## Send a proposal

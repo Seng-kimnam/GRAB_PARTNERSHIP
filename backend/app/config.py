@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     supabase_secret_key: str = Field(min_length=1)
 
     cron_secret: str = Field(min_length=16)
+    # Cloudflare adds this to every request (D-63). Empty turns the check off, for your own computer
+    origin_secret: str = ""
     frontend_url: str = "http://localhost:3000"
 
     # needed later, by the person who builds that part

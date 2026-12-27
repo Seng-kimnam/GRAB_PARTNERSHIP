@@ -1,8 +1,11 @@
 """The first checks from docs/SECURITY.md. No real services are called."""
 import pytest
 from fastapi import Depends
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 
+from app.bot import handlers
+from app.config import settings
 from app.main import app
 from app.security import admin_only
 from app.services import jobs, reminders, supabase
@@ -108,3 +111,53 @@ def test_cron_secret(client, monkeypatch):
         monkeypatch.setattr(target, name, lambda: 0)
     assert client.post("/api/v1/internal/run-jobs").status_code == 403
     assert client.post("/api/v1/internal/run-jobs", headers={"X-Cron-Secret": "test-cron-secret-1"}).status_code == 200
+
+
+ORIGIN = "made-up-origin-secret-1"
+
+
+@pytest.fixture
+def behind_cloudflare(client, monkeypatch):
+    monkeypatch.setattr(settings(), "origin_secret", ORIGIN)
+    return client
+
+
+@pytest.mark.parametrize("sent", [{}, {"X-Origin-Secret": ""}, {"X-Origin-Secret": "wrong"}, {"X-Origin-Secret": ORIGIN + "x"},
+                                  {"X-Origin-Secret": "\xff".encode("latin-1")}])
+@pytest.mark.parametrize("method, path", [("GET", "/health"), ("GET", "/docs"), ("GET", "/openapi.json"), ("HEAD", "/"),
+                                          ("GET", "/api/v1/me"), ("GET", "/no-such-page")])
+def test_the_render_link_is_closed(behind_cloudflare, method, path, sent):
+    r = behind_cloudflare.request(method, path, headers={**AUTH, **sent})
+    assert r.status_code == 403
+    assert ORIGIN not in r.text + str(r.headers)
+
+
+def test_the_render_link_is_closed_before_cors_answers(behind_cloudflare):
+    portal = next(m for m in app.user_middleware if m.cls is CORSMiddleware).kwargs["allow_origins"][0]
+    ask = {"Origin": portal, "Access-Control-Request-Method": "GET"}
+    assert behind_cloudflare.options("/api/v1/me", headers=ask).status_code == 403
+    r = behind_cloudflare.options("/api/v1/me", headers={**ask, "X-Origin-Secret": ORIGIN})
+    assert (r.status_code, r.headers["access-control-allow-origin"]) == (200, portal)
+
+
+def test_telegram_must_use_the_cloudflare_address(behind_cloudflare, monkeypatch):
+    saved, done = [], []
+    monkeypatch.setattr(supabase, "save_update", lambda n: saved.append(n) or True)
+    monkeypatch.setattr(handlers, "handle", done.append)
+    url, update = "/api/v1/webhooks/telegram", {"update_id": 1}
+    assert behind_cloudflare.post(url, json=update, headers=SECRET).status_code == 403
+    assert (saved, done) == ([], [])
+    assert behind_cloudflare.post(url, json=update, headers={**SECRET, "X-Origin-Secret": ORIGIN}).status_code == 200
+    assert (saved, done) == ([1], [update])
+
+
+def test_the_header_does_not_replace_the_sign_in(behind_cloudflare):
+    ours = {"X-Origin-Secret": ORIGIN}
+    assert behind_cloudflare.get("/health", headers=ours).json() == {"ok": True}
+    assert behind_cloudflare.post(APPROVE, json={}, headers=ours).status_code == 401
+    assert behind_cloudflare.post("/api/v1/internal/run-jobs", headers=ours).status_code == 403
+
+
+def test_no_origin_secret_means_no_check(client):
+    assert settings().origin_secret == ""
+    assert client.get("/health", headers={"X-Origin-Secret": "anything"}).status_code == 200

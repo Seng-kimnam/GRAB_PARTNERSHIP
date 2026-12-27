@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import admin, conversations, files, internal, me, money, requests, webhooks
 from app.config import settings
+from app.security import CloudflareOnly
 
 app = FastAPI(title="Event Partner")
 # only our portal may call the API from a browser
@@ -12,6 +13,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
+# added last, so it runs first
+app.add_middleware(CloudflareOnly)
 for part in (webhooks, me, requests, files, conversations, money, admin, internal):
     app.include_router(part.router, prefix="/api/v1")
 
