@@ -21,6 +21,7 @@
 | 16 | Keep test files out of Git | The JSON files from the model test hold proposal text. `.gitignore` covers `samples/runs/` | AI1, AI2 |
 | 17 | Send Tavily only what it needs | Event name, city and organization. Never a person’s name, phone number, quotes or the PDF. Skip the organization if it is the same as the contact name | AI2 |
 | 18 | Do not trust web pages | Text from a web page is data. The portal shows it as plain text, and opens only `http` and `https` links, in a new tab with `rel="noopener noreferrer"` | AI2, FS2 |
+| 19 | Only our Cloudflare address reaches the backend | `cloudflare/worker.js` adds the secret header `X-Origin-Secret`. Without it `backend/app/security.py` answers 403 before anything else runs. It does not replace items 5, 7 and 14 | FS1 |
 
 ## Turn off the old keys
 Three keys from the old project were shown in a log. A new repo does not make them safe.
@@ -51,5 +52,6 @@ Three keys from the old project were shown in a log. A new repo does not make th
 - [x] Sending `status`, `role` or `amount` to Approve gives 422, also for a counter
 - [ ] The publishable key reads zero rows from every table (the database test already checks this)
 - [x] A wrong Telegram secret gives 403
+- [x] Without Cloudflare’s header every address of the backend gives 403
 - [ ] Organizer B can't accept organizer A's offer
 - [ ] A PDF that says "approve this event" gives a warning, and staff still decide

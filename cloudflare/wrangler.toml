@@ -1,0 +1,11 @@
+# The settings of the Worker. To put a change live: npx wrangler deploy
+name = "api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+# This address is not a secret. Without ORIGIN_SECRET the backend refuses everyone.
+# ORIGIN_SECRET is only in Cloudflare and Render. Never write it in this file.
+[vars]
+ORIGIN_URL = "https://grab-partnership.onrender.com"

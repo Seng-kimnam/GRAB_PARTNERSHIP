@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from app.config import Settings
 
-BACKEND = "https://grab-partnership.onrender.com"
+BACKEND = "https://api.event-partner.workers.dev"
 
 
 class Problem(Exception):

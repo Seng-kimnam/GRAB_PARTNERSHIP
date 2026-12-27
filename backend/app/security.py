@@ -3,8 +3,28 @@ import hmac
 from dataclasses import dataclass
 
 from fastapi import Depends, Header, HTTPException
+from starlette.datastructures import Headers
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.config import settings
 from app.services import supabase
+
+
+class CloudflareOnly:
+    """Our Cloudflare address (cloudflare/worker.js) adds a secret header to every request. Without it the answer is 403,
+    so the onrender.com link does not work for outsiders. It does not replace the sign-in check."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        secret = settings().origin_secret
+        if scope["type"] == "http" and secret:
+            if not same_secret(Headers(scope=scope).get("x-origin-secret", ""), secret):
+                await JSONResponse({"detail": "Forbidden"}, 403)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 @dataclass(frozen=True)
