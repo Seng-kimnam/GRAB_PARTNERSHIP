@@ -94,7 +94,7 @@ export function OtpVerificationForm() {
         control={control}
         render={({ field }) => (
           <div className="grid gap-2">
-            <div className="flex justify-between text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span>6-digit verification code</span>
               <span>Expires according to your Auth settings</span>
             </div>
@@ -134,11 +134,11 @@ export function OtpVerificationForm() {
         )}
       />
       <Button type="submit" disabled={isSubmitting || !email} className="w-full">{isSubmitting ? "Verifying…" : "Verify code"}</Button>
-      <div className="flex items-center justify-between text-xs">
-        <button type="button" onClick={() => void resend()} disabled={cooldown > 0 || !email} className="font-bold text-primary disabled:cursor-not-allowed disabled:text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <button type="button" onClick={() => void resend()} disabled={cooldown > 0 || !email} className="inline-flex min-h-11 items-center font-bold text-info hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline sm:min-h-0">
           {cooldown ? `Resend in ${cooldown}s` : "Resend code"}
         </button>
-        <Link href="/forgot-password" className="font-bold text-primary hover:underline">Use another email</Link>
+        <Link href="/forgot-password" className="inline-flex min-h-11 items-center font-bold text-info hover:underline sm:min-h-0">Use another email</Link>
       </div>
     </form>
   );

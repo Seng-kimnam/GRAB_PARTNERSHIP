@@ -59,7 +59,7 @@ export function ForgotPasswordForm() {
       <Button type="submit" disabled={isSubmitting} className="w-full">
         {isSubmitting ? "Sending code…" : "Send verification code"}
       </Button>
-      <Link href="/login" className="text-center text-xs font-bold text-primary hover:underline">Back to login</Link>
+      <Link href="/login" className="inline-flex min-h-11 items-center justify-center text-center text-xs font-bold text-info hover:underline sm:min-h-0">Back to login</Link>
     </form>
   );
 }

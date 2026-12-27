@@ -8,7 +8,7 @@ export function PasswordStrength({ password }: { password: string }) {
 
   return (
     <div className="rounded-lg border bg-muted p-3" aria-live="polite">
-      <div className="mb-3 flex items-center justify-between text-xs font-bold">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-bold">
         <span>Password strength</span>
         <span className="text-muted-foreground">{passed}/5 requirements</span>
       </div>
