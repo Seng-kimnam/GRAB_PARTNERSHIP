@@ -38,13 +38,13 @@ def test_score_is_saved_and_next_jobs_are_added(db):
     assert sum(request["score_parts"].values()) == 75
     # 300 people is fine: a small event gets no warning (D-61)
     assert [(c["rule"], c["ok"]) for c in request["rule_checks"]] == [("notice", True), ("city", True), ("event_type", True)]
-    assert [j["kind"] for j in db.tables["processing_jobs"][1:]] == ["advice", "group_alert"]
+    assert [j["kind"] for j in db.tables["processing_jobs"][1:]] == ["advice", "group_alert", "fact_check"]
 
 
 def test_running_again_adds_nothing(db):
     jobs.run()
     jobs.score_request({"request_id": "r1"})
-    assert len(db.tables["processing_jobs"]) == 3
+    assert len(db.tables["processing_jobs"]) == 4
 
 
 def test_a_job_is_taken_only_once(db):
@@ -69,10 +69,21 @@ def test_stuck_job_is_tried_again(db):
     assert row["state"] == "waiting" and row["error"] == "stopped in the middle"
 
 
-def test_jobs_without_a_handler_stay_waiting(db):
-    db.tables["processing_jobs"] = [job(1, "advice", {"request_id": "r1"})]
-    assert jobs.run() == 0
-    assert db.tables["processing_jobs"][0]["state"] == "waiting"
+def test_every_job_kind_has_a_handler():
+    from tests.fakedb import load_schema
+    assert set(jobs.HANDLERS) == load_schema()["processing_jobs"].enum_checks["kind"]
+
+
+def test_alert_is_added_when_003_is_not_run_yet(db, monkeypatch):
+    real = supabase.add_job
+
+    def no_fact_check_kind(kind, key, data):
+        if kind == "fact_check":
+            raise RuntimeError("violates check constraint")
+        real(kind, key, data)
+    monkeypatch.setattr(supabase, "add_job", no_fact_check_kind)
+    assert jobs.run() == 1
+    assert [j["kind"] for j in db.tables["processing_jobs"][1:]] == ["advice", "group_alert"]
 
 
 def test_jobs_run_calls_tell_event_and_group_alert(db, monkeypatch):
@@ -199,3 +210,43 @@ def test_two_runs_do_not_both_handle_a_stuck_job(db, monkeypatch):
     job.update(state="running", started_at="2026-12-25T00:00:00+00:00", tries=3)
     seen = supabase.stuck_jobs("2026-12-25T01:00:00+00:00")
     assert [supabase.claim_stuck(seen[0]), supabase.claim_stuck(seen[0])] == [True, False]
+
+
+def scored(db):
+    jobs.run()
+    db.tables["request_packages"] = [{"request_id": "r1", "position": 1, "name": "Gold", "amount": 3000, "includes": "Stage"}]
+    db.tables["requests"][0].update(advice=None, fact_check=None, support_amount=3000)
+    return db.tables["requests"][0]
+
+
+def test_advice_job_saves_jev_advice(db, monkeypatch):
+    request, seen = scored(db), {}
+    monkeypatch.setattr(supabase, "budget_left", lambda: 20000)
+
+    def fake_advice(**kw):
+        seen.update(kw)
+        kw["save"]({"suggestion": "approve", "sure": True, "reasons": []})
+    monkeypatch.setattr(jobs.advice, "run_advice", fake_advice)
+    jobs.run_advice({"request_id": "r1"})
+    assert request["advice"]["suggestion"] == "approve"
+    assert seen["weights"] == {k: RULES[k] for k in jobs.WEIGHTS} and seen["budget_left"] == 20000.0
+    assert seen["facts"].reach_estimate == 9000 and seen["packages"][0]["name"] == "Gold"
+    # saved advice is never asked for again
+    monkeypatch.setattr(jobs.advice, "run_advice", lambda **kw: pytest.fail("asked Jev twice"))
+    jobs.run_advice({"request_id": "r1"})
+
+
+def test_failed_advice_finishes_the_job_with_nothing_saved(db, monkeypatch):
+    request = scored(db)
+    monkeypatch.setattr(supabase, "budget_left", lambda: 20000)
+    monkeypatch.setattr(jobs.advice, "run_advice", lambda **kw: None)
+    db.tables["processing_jobs"] = [job(9, "advice", {"request_id": "r1"})]
+    assert jobs.run() == 1 and request["advice"] is None
+
+
+def test_fact_check_job_saves_the_links(db, monkeypatch):
+    request = scored(db)
+    monkeypatch.setattr(jobs.fact_check, "run_fact_check",
+                        lambda *, request, save: save({"event": {"found": False, "links": []}, "organization": None}))
+    db.tables["processing_jobs"] = [job(9, "fact_check", {"request_id": "r1"})]
+    assert jobs.run() == 1 and request["fact_check"]["event"]["found"] is False

@@ -414,7 +414,7 @@ def _send_to_staff(
     if bot_question_id is not None:
         store.mark_bot_question_sent(bot_question_id, organizer_id)
 
-    # TODO FS3 3.1: TEAM_BUSY after 5 minutes needs the timer.
+    # TEAM_BUSY after 5 minutes: bot/reminders.py tell_busy_due, called by the job timer.
     send_fn(organizer_id, chat_id, messages.TEAM_WILL_REPLY, buttons.back_to_menu_keyboard())
 
     try:

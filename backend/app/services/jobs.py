@@ -1,15 +1,15 @@
 """Runs the waiting jobs in processing_jobs. 3 tries, then "failed". Owner: FS1
 
-Only kinds listed in HANDLERS are taken. The others stay waiting until their owner adds a handler:
-advice (AI2), tell_event and group_alert (FS3 task 1.5), read_proposal (until AI1 builds it).
+Only kinds listed in HANDLERS are taken. A kind without a handler stays waiting.
+advice and fact_check never raise for a failed AI call: they already try 3 times, and None means "nothing to show".
 """
 import logging
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from app.ai import read_proposal
+from app.ai import advice, fact_check, read_proposal
 from app.bot import after_read, buttons, group_alert, tell_event
-from app.models.proposal import ProposalRead
+from app.models.proposal import ProposalRead, ScoreFacts
 from app.services import scoring, supabase, telegram
 
 log = logging.getLogger(__name__)
@@ -42,9 +42,38 @@ def score_request(data: dict) -> None:
             event_type=request["event_type"], **{k: rules[k] for k in ("min_weeks", "cities", "event_types")})
         supabase.save_score(request["id"], {"score": scoring.score(points, rules), "score_parts": scoring.weighted(points, rules),
                                             "rule_checks": checks, "rules_version": rules["version"]})
-    # two separate jobs, so the alert goes out even if the advice fails
+    # separate jobs, so the alert goes out even if the advice or the online check fails. Nothing waits for them
     for kind in ("advice", "group_alert"):
         supabase.add_job(kind, f"{kind}:{request['id']}", {"request_id": request["id"]})
+    try:
+        supabase.add_job("fact_check", f"fact_check:{request['id']}", {"request_id": request["id"]})
+    except Exception as error:   # 003_fact_check.sql is not run yet. The score, the advice and the alert still work
+        log.warning("fact_check job not added: %s", type(error).__name__)
+
+
+WEIGHTS = ("audience_fit", "mobility_demand", "measurable_value", "brand_visibility")
+
+
+def run_advice(data: dict) -> None:
+    """Jev's suggestion for staff. Advice that is already saved is never asked for again."""
+    request = supabase.get_request(data["request_id"])
+    if not request or request["advice"] or request["score"] is None:
+        return
+    result = (supabase.get_file(request["file_id"]) or {}).get("ai_result")
+    facts = ProposalRead.model_validate(result).score_facts if result else ScoreFacts()
+    rules = supabase.rules_version(request["rules_version"]) or supabase.newest_rules()
+    advice.run_advice(request=request, packages=supabase.request_packages(request["id"]),
+                      facts=facts, weights={k: rules[k] for k in WEIGHTS},
+                      budget_left=float(supabase.budget_left()),
+                      save=lambda value: supabase.save_advice(request["id"], value))
+
+
+def run_fact_check(data: dict) -> None:
+    """The online check. Only information for staff, so a failed check saves nothing and is not tried again."""
+    request = supabase.get_request(data["request_id"])
+    if not request or request.get("fact_check"):
+        return
+    fact_check.run_fact_check(request=request, save=lambda value: supabase.save_fact_check(request["id"], value))
 
 
 def send_message(data: dict) -> None:
@@ -75,9 +104,10 @@ HANDLERS = {
     "send_message": send_message,
     "tell_event": lambda data: tell_event.tell_event(data["event_id"]),
     "group_alert": lambda data: group_alert.group_alert(data["request_id"]),
+    "read_proposal": lambda data: read_proposal.read_proposal(data["file_id"]),
+    "advice": run_advice,
+    "fact_check": run_fact_check,
 }
-if hasattr(read_proposal, "read_proposal"):  # AI1: def read_proposal(file_id), then this starts to run
-    HANDLERS["read_proposal"] = lambda data: read_proposal.read_proposal(data["file_id"])
 
 
 def _gave_up(job: dict) -> None:
