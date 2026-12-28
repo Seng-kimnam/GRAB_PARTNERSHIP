@@ -399,7 +399,7 @@ def test_set_menu_button_and_setup_menu_script(monkeypatch, capsys):
     assert len(calls) == 2
     assert calls[0][0].endswith("/setMyCommands")
     assert calls[0][1] == {
-        "commands": [{"command": "menu", "description": "Open the menu"}],
+        "commands": [{"command": "menu", "description": "Open the menu"}, {"command": "clear", "description": "Clear this chat"}],
         "scope": {"type": "all_private_chats"},
     }
     assert calls[1][0].endswith("/setChatMenuButton")

@@ -2,6 +2,7 @@
 
 Uses db() from app.services.supabase without modifying supabase.py.
 """
+from datetime import datetime
 from typing import Any
 
 from app.services.supabase import db
@@ -938,3 +939,19 @@ def mark_message_delivery(
     if tg_message_id is not None:
         fields["tg_message_id"] = tg_message_id
     db().table("messages").update(fields).eq("id", message_id).execute()
+
+
+def first_tg_message_id_since(organizer_id: str, since: datetime) -> int | None:
+    """The oldest Telegram message in this chat that is not older than `since`."""
+    rows = (db().table("messages").select("tg_message_id").eq("organizer_id", organizer_id)
+            .gte("created_at", since.isoformat()).order("id").execute().data)
+    return min((r["tg_message_id"] for r in rows if isinstance(r.get("tg_message_id"), int)), default=None)
+
+
+def tg_message_ids_still_needed(organizer_id: str) -> set[int]:
+    """Messages about an open offer or an open question. Their buttons are the way to answer."""
+    waits = [r["id"] for r in list_requests_for_organizer(organizer_id) if r["status"] in ("offered", "info", "expired")]
+    if not waits:
+        return set()
+    rows = db().table("messages").select("tg_message_id").in_("request_id", waits).eq("sender", "bot").execute().data
+    return {r["tg_message_id"] for r in rows if isinstance(r.get("tg_message_id"), int)}

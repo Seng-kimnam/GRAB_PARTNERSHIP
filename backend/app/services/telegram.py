@@ -14,6 +14,8 @@ from app.config import settings
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
+log = logging.getLogger(__name__)
+
 API_BASE = "https://api.telegram.org"
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_MESSAGE_LEN = 4096
@@ -159,9 +161,20 @@ def remove_buttons(chat_id: int | None, message_id: int) -> None:
             },
         )
     except TelegramError as error:
-        if error.error_code == 400 and "message is not modified" in str(error).lower():
-            return
+        reason = str(error).lower()
+        if error.error_code == 400 and ("message is not modified" in reason or "message to edit not found" in reason):
+            return  # no buttons any more, or /clear deleted the message
         raise
+
+
+def delete_messages(chat_id: int, message_ids: list[int]) -> None:
+    """Delete messages, the newest first. Telegram skips ids that are not in this chat. Never raises."""
+    ids = sorted(message_ids, reverse=True)
+    for start in range(0, len(ids), 100):  # Telegram takes 100 at a time
+        try:
+            _api_call("deleteMessages", {"chat_id": chat_id, "message_ids": sorted(ids[start:start + 100])})
+        except TelegramError as error:
+            log.warning("clear chat failed: %s", error.error_code)
 
 
 def answer_callback(callback_query_id: str, text: str | None = None) -> None:
@@ -177,7 +190,7 @@ def set_menu_button() -> None:
     _api_call(
         "setMyCommands",
         {
-            "commands": [{"command": "menu", "description": "Open the menu"}],
+            "commands": [{"command": "menu", "description": "Open the menu"}, {"command": "clear", "description": "Clear this chat"}],
             "scope": {"type": "all_private_chats"},
         },
     )

@@ -24,7 +24,7 @@ Messenger has the same buttons (D-69). There, 9 sends the question to staff and 
 ## After a request is sent
 `RECEIVED` says one time that our staff will get back to them. After that, a typed message goes to staff and the bot does not reply: no AI, no saved answer, no `TEAM_BUSY` (D-79). A thank you does not wait for staff, unless we wait for their answer.
 
-These still work: /start, /menu and the word "menu", all buttons, sending a PDF or asking to send one, and one question after each tap on "Ask a question". Decisions, offers and reminders still go out. When every request is declined or closed, the bot answers again.
+These still work: /start, /menu, /clear and the word "menu", all buttons, sending a PDF or asking to send one, and one question after each tap on "Ask a question". Decisions, offers and reminders still go out. When every request is declined or closed, the bot answers again.
 
 ## An offer typed in the chat
 After a request is sent, this is only for a question typed after a tap on "Ask a question". Without the tap, the offer goes to staff as a normal message.

@@ -4,6 +4,7 @@ The newest is at the top. When something changes, add a new line. Do not edit ol
 
 | ID | Date | Decision | Why |
 |---|---|---|---|
+| D-81 | 28 Dec 2026 | `/clear` on Telegram deletes the messages of the last 47 hours in that chat, then shows the menu. It keeps messages about an open offer or question. The portal keeps everything | Telegram does not let a bot delete older messages. Staff must not lose the history |
 | D-80 | 28 Dec 2026 | The backend talks to Supabase with HTTP/1.1, not HTTP/2. If the bot still fails on a message or a tap, it says `TRY_AGAIN` | With HTTP/2 all requests shared one connection. When Supabase closed it, saving failed, a PDF was lost and the organizer got no reply |
 | D-79 | 28 Dec 2026 | After Confirm the bot says one time that our staff will get back to them. After that a typed message goes to staff with no reply, no AI and no `TEAM_BUSY`, while a request is not declined or closed. The menu, buttons, a new PDF, and one question after a tap on "Ask a question" still work. Decisions, offers and reminders still go out | The bot answered every message again and again, while real people should talk from here |
 | D-78 | 28 Dec 2026 | The chat shows which proposals it is about: name, code, status, a link and the PDF. The chat list shows the newest one, and search finds it | Two chats can have the same person's name. Staff had to go to Requests to find the proposal |

@@ -5,7 +5,7 @@ our saved message.
 
 Never log organizer names, phone numbers, file names or message text.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import logging
 from typing import Any
@@ -25,6 +25,10 @@ FIELD_PROMPTS = {
     "phone": messages.ASK_PHONE,
 }
 _NON_DOC_MEDIA_KEYS = ("photo", "video", "audio", "animation", "sticker", "video_note")
+
+
+_CLEAR_BACK = timedelta(hours=47)  # Telegram lets a bot delete a message for 48 hours only
+_CLEAR_MOST = 1000
 
 
 def _missing_contact_fields(organizer: dict[str, Any]) -> list[str]:
@@ -204,6 +208,16 @@ def _open_menu_saving_draft(
         _send_menu(organizer_id, chat_id, greeting_text or messages.SAVED, has_open_draft=True)
         return
     _send_menu(organizer_id, chat_id, greeting_text or messages.MENU, has_open_draft=False)
+
+
+def _clear_chat(organizer_id: str, chat_id: int | None, last_id: Any) -> None:
+    """/clear: delete the messages on Telegram up to this one. The portal keeps the whole chat (D-81)."""
+    if chat_id is None or not isinstance(last_id, int):  # Messenger can't delete messages
+        return
+    first_id = store.first_tg_message_id_since(organizer_id, datetime.now(timezone.utc) - _CLEAR_BACK)
+    first_id = max(min(first_id or last_id, last_id), last_id - _CLEAR_MOST + 1)
+    keep = store.tg_message_ids_still_needed(organizer_id)
+    telegram.delete_messages(chat_id, [i for i in range(first_id, last_id + 1) if i not in keep])
 
 
 def _send_pdf_prompt(organizer_id: str, chat_id: int) -> None:
@@ -725,7 +739,7 @@ def _handle_message(message: dict[str, Any]) -> None:
 def _asks_the_bot(text: Any) -> bool:
     """The menu and "I want to send a PDF" always work, also after a request is sent."""
     return isinstance(text, str) and bool(
-        _command_from(text) in ("/start", "/menu") or parse_answers.is_menu_word(text) or parse_answers.wants_to_send_pdf(text))
+        _command_from(text) in ("/start", "/menu", "/clear") or parse_answers.is_menu_word(text) or parse_answers.wants_to_send_pdf(text))
 
 
 def on_message(message: dict[str, Any], organizer: dict[str, Any], chat_id: int | None) -> None:
@@ -789,7 +803,7 @@ def on_message(message: dict[str, Any], organizer: dict[str, Any], chat_id: int 
         _handle_upload_request(organizer, conversation, chat_id, which)
         return
 
-    if step == "menu" and command not in ("/start", "/menu"):
+    if step == "menu" and command not in ("/start", "/menu", "/clear"):
         quiet = _is_quiet_now(conversation)
         if quiet or _staff_talk_now(organizer_id, conversation, text):
             # Straight to staff, without language check, AI or reply.
@@ -798,7 +812,7 @@ def on_message(message: dict[str, Any], organizer: dict[str, Any], chat_id: int 
 
     # During answer step, /start, /menu and Khmer are handled before calling answer_info so we
     # never save a duplicate row or send Khmer as an answer.
-    if step == "answer" and command not in ("/start", "/menu"):
+    if step == "answer" and command not in ("/start", "/menu", "/clear"):
         if parse_answers.has_khmer(text):
             _repeat_or_back(organizer, conversation, chat_id, messages.ENGLISH_ONLY)
             return
@@ -818,6 +832,10 @@ def on_message(message: dict[str, Any], organizer: dict[str, Any], chat_id: int 
         return
     if command == "/menu":
         _open_menu_saving_draft(organizer_id, chat_id, conversation)
+        return
+    if command == "/clear":
+        _open_menu_saving_draft(organizer_id, chat_id, conversation)  # first, so the chat is never empty
+        _clear_chat(organizer_id, chat_id, message.get("message_id"))
         return
 
     if parse_answers.has_khmer(text):
