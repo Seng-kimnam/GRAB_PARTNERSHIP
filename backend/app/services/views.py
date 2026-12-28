@@ -41,7 +41,9 @@ def request_list(status: str | None, q: str, sort: str) -> dict:
     } for r in rows if not status or r["status"] == status]
     if q:
         items = [i for i in items if q.lower() in f"{i['name']} {i['organizer']} {i['code']}".lower()]
-    if SORTS.get(sort):
+    if sort == "oldest":   # the rows come newest first
+        items.reverse()
+    elif SORTS.get(sort):
         items.sort(key=SORTS[sort])
     items.sort(key=lambda i: i["score"] is not None and i["score"] < low)  # low scores last
     return {"counts": counts, "items": items}
@@ -83,6 +85,7 @@ def request_detail(request_id: str) -> dict | None:
         "weights": {k: rules[k] for k in ("audience_fit", "mobility_demand", "measurable_value", "brand_visibility")} if rules else None,
         "rule_checks": r["rule_checks"],
         "advice": {k: advice[k] for k in ("suggestion", "sure", "reasons")} if advice else None,
+        "fact_check": r.get("fact_check"),   # null until 003_fact_check.sql is run and the check is done
         "offer": {"id": offer["id"], "amount": money(offer["amount"]), "includes": offer["includes"], "status": offer["status"],
                   "ends_at": offer["ends_at"], "counter_amount": money(offer["counter_amount"]),
                   "counter_includes": offer["counter_includes"]} if offer else None,
@@ -92,4 +95,19 @@ def request_detail(request_id: str) -> dict | None:
         "agreed": agreed,
         "budget_left": money(supabase.budget_left()),
         "history": [{"at": e["created_at"], "text": HISTORY[e["kind"]], "by": names.get(e["staff_id"])} for e in events],
+    }
+
+
+OPEN = ("submitted", "info", "offered", "in_discussion")   # still need a decision
+
+
+def dashboard() -> dict:
+    rows = supabase.request_counts()
+    low = supabase.newest_rules()["low_score_below"]
+    return {
+        "waiting_review": sum(r["status"] == "submitted" for r in rows),
+        "waiting_info": sum(r["status"] == "info" for r in rows),
+        "open_offers": sum(r["status"] == "offered" for r in rows),
+        "low_scores": sum(r["status"] in OPEN and r["score"] is not None and r["score"] < low for r in rows),
+        "budget_left": money(supabase.budget_left()),
     }

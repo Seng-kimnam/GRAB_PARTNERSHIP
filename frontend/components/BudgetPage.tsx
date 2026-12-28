@@ -11,7 +11,7 @@ import { notify } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 
 // Change this to false when the budget and staff endpoints are ready.
-const USE_SAMPLE_DATA = true;
+const USE_SAMPLE_DATA = false;
 
 type Budget = { month: string; total: number; agreed: number; held: number; left: number };
 type Settings = {

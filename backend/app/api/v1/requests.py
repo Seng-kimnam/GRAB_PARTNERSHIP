@@ -3,7 +3,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.models.requests import ApproveCounterIn, ApproveIn, AskIn, DeclineIn, OfferIn
+from app.ai import draft_message
+from app.models.requests import ApproveCounterIn, ApproveIn, AskIn, DeclineIn, DraftIn, OfferIn
 from app.security import Staff, current_staff
 from app.services import supabase, views
 
@@ -56,6 +57,18 @@ def keep_offer(request_id: UUID, staff: Staff = Depends(current_staff)) -> dict:
 @router.post("/{request_id}/ask")
 def ask(request_id: UUID, body: AskIn, staff: Staff = Depends(current_staff)) -> dict:
     return {"info_id": _run(supabase.ask_info, str(request_id), staff.user_id, body.question)}
+
+
+@router.post("/{request_id}/draft")
+def write_draft(request_id: UUID, body: DraftIn, _: Staff = Depends(current_staff)) -> dict:
+    """Gemini writes the words for Ask for info or a counter offer. Nothing is saved or sent.
+
+    `text` is null when there is no good draft: the portal shows "Please write it yourself". Never an amount or the score.
+    """
+    request = supabase.get_request(str(request_id))
+    if not request:
+        raise HTTPException(404, "not_found")
+    return {"text": draft_message.write_draft(body.kind, request)}
 
 
 @router.post("/{request_id}/decline")

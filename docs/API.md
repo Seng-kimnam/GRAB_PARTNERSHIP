@@ -11,7 +11,7 @@ Portal calls send `Authorization: Bearer <Supabase token>`. The server checks th
 ## Staff
 | Call | Body | Notes |
 |---|---|---|
-| `GET /me` | | Name and role |
+| `GET /me` | | Your user id, name and role |
 | `GET /requests?status=&q=&sort=` | | Low scores last |
 | `GET /requests/{id}` | | Details, score, advice, online check, offer, history, budget left |
 | `GET /requests/{id}/file` | | Returns the PDF after the staff check |
@@ -20,7 +20,7 @@ Portal calls send `Authorization: Bearer <Supabase token>`. The server checks th
 | `POST /requests/{id}/offers` | `{ "amount": 4000, "includes": "..." }` | Counter offer, in whole dollars. 0 is allowed with `includes`. Is there a message too? Send the offer first, then the message with `POST /conversations/.../messages` |
 | `POST /requests/{id}/offers/keep` | | Sends the last offer again |
 | `POST /requests/{id}/ask` | `{ "question": "..." }` | |
-| `POST /requests/{id}/draft` | `{ "for": "info" }` or `"counter"` | Later. Gemini writes the words, `{ "text": "..." }`. Nothing is sent |
+| `POST /requests/{id}/draft` | `{ "for": "info" }` or `"counter"` | Gemini writes the words, `{ "text": "..." }`. `text` is `null` when there is no good draft: show "Please write it yourself". Nothing is saved or sent |
 | `POST /requests/{id}/decline` | `{ "reason": "..." }` | Reason is required |
 | `GET /conversations` | | Waiting first |
 | `GET /conversations/{organizer_id}/messages` | | |
@@ -37,7 +37,7 @@ Portal calls send `Authorization: Bearer <Supabase token>`. The server checks th
 | `GET, POST, PUT, DELETE /admin/bot-answers` | |
 | `GET /admin/bot-questions` | Questions without an answer |
 | `GET, POST, PATCH /admin/staff` | Invite, change role, turn off |
-| `GET /admin/dashboard` | |
+| `GET /admin/dashboard` | `{ "waiting_review": 2, "waiting_info": 1, "open_offers": 3, "low_scores": 1, "budget_left": 17400 }`. Low scores count only requests that still need a decision |
 
 Admin bodies use the database column names. `PUT` needs every field.
 
@@ -145,6 +145,6 @@ FS2 can build every page with these before the backend is ready. FS1 must return
 
 `GET /me`
 ```json
-{ "name": "Dara", "role": "admin" }
+{ "user_id": "00000000-0000-0000-0000-000000000001", "name": "Dara", "role": "admin" }
 ```
 

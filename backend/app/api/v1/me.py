@@ -8,4 +8,4 @@ router = APIRouter(tags=["staff"])
 
 @router.get("/me")
 def me(staff: Staff = Depends(current_staff)) -> dict:
-    return {"name": staff.name, "role": staff.role}
+    return {"user_id": staff.user_id, "name": staff.name, "role": staff.role}

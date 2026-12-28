@@ -16,7 +16,8 @@ ANSWER = {"question": "Do you give free rides?", "answer": "We can talk about pr
 
 CALLS = [("PUT", "/scoring", SCORING), ("PUT", "/settings", SETTINGS), ("GET", "/bot-answers", None),
          ("POST", "/bot-answers", ANSWER), ("PUT", "/bot-answers/1", ANSWER), ("DELETE", "/bot-answers/1", None),
-         ("GET", "/bot-questions", None), ("GET", "/staff", None), ("PATCH", f"/staff/{OTHER}", {"role": "admin"})]
+         ("GET", "/bot-questions", None), ("GET", "/staff", None), ("PATCH", f"/staff/{OTHER}", {"role": "admin"}),
+         ("GET", "/dashboard", None)]
 
 
 @pytest.fixture
@@ -27,8 +28,9 @@ def client(monkeypatch):
     monkeypatch.setattr(supabase, "get_staff", lambda _: staff)
     for name, result in {"add_rules_version": 3, "update_settings": None, "bot_answers": [], "add_bot_answer": 13,
                          "update_bot_answer": True, "remove_bot_answer": True, "open_bot_questions": [],
-                         "staff_list": [], "update_staff": True}.items():
+                         "staff_list": [], "update_staff": True, "request_counts": [], "budget_left": 17400.0}.items():
         monkeypatch.setattr(supabase, name, lambda *a, n=name, r=result: saved.append((n, a)) or r)
+    monkeypatch.setattr(supabase, "newest_rules", lambda: {"low_score_below": 60})
     c = TestClient(app)
     c.staff, c.saved = staff, saved
     return c
@@ -82,3 +84,11 @@ def test_same_question_twice(client, monkeypatch):
 def test_missing_answer(client, monkeypatch):
     monkeypatch.setattr(supabase, "remove_bot_answer", lambda *_: False)
     assert call(client, "DELETE", "/bot-answers/999", None).status_code == 404
+
+
+def test_dashboard_counts_what_waits(client, monkeypatch):
+    rows = [{"status": "submitted", "score": 40}, {"status": "submitted", "score": 80}, {"status": "info", "score": None},
+            {"status": "offered", "score": 70}, {"status": "declined", "score": 10}, {"status": "in_discussion", "score": 59}]
+    monkeypatch.setattr(supabase, "request_counts", lambda: rows)
+    assert call(client, "GET", "/dashboard", None).json() == {"waiting_review": 2, "waiting_info": 1, "open_offers": 1,
+                                                              "low_scores": 2, "budget_left": 17400}

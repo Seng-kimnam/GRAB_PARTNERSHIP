@@ -44,3 +44,7 @@ export const keepOffer = (id: string) => api<{ offer_id: string }>(`/requests/${
 export const askInfo = (id: string, question: string) => api<{ info_id: number }>(`/requests/${id}/ask`, "POST", { question });
 
 export const decline = (id: string, reason: string) => api<{ ok: true }>(`/requests/${id}/decline`, "POST", { reason });
+
+/** Gemini writes the words for Ask for info or a counter offer. null means "Please write it yourself". Nothing is sent. */
+export const writeDraft = (id: string, kind: "info" | "counter") =>
+  api<{ text: string | null }>(`/requests/${id}/draft`, "POST", { for: kind });

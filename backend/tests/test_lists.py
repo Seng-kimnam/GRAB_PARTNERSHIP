@@ -36,7 +36,7 @@ def client(monkeypatch):
 
 
 def test_me(client):
-    assert client.get("/api/v1/me", headers=AUTH).json() == {"name": "Dara", "role": "admin"}
+    assert client.get("/api/v1/me", headers=AUTH).json() == {"user_id": "s1", "name": "Dara", "role": "admin"}
 
 
 @pytest.mark.parametrize("path", ["/me", "/requests", f"/requests/{ONE}"])
@@ -61,9 +61,47 @@ def test_detail_has_the_agreed_names_and_no_secrets(client):
     r = client.get(f"/api/v1/requests/{TWO}", headers=AUTH)
     assert set(r.json()) == {"id", "code", "status", "name", "type", "city", "venue", "date", "people", "asked", "note",
                              "packages", "rival_app", "score", "score_parts", "score_notes", "weights", "rule_checks",
-                             "advice", "offer", "organizer_said", "organizer", "agreed", "budget_left", "history"}
+                             "advice", "fact_check", "offer", "organizer_said", "organizer", "agreed", "budget_left", "history"}
     assert "secret/key" not in r.text and "777" not in r.text
 
 
 def test_unknown_request(client):
     assert client.get("/api/v1/requests/00000000-0000-0000-0000-0000000000ff", headers=AUTH).status_code == 404
+
+
+def test_detail_has_the_online_check(client, monkeypatch):
+    check = {"event": {"found": False, "links": []}, "organization": None, "checked_at": "2027-02-13T09:01:00+07:00"}
+    supabase.db().tables["requests"][1]["fact_check"] = check
+    assert client.get(f"/api/v1/requests/{TWO}", headers=AUTH).json()["fact_check"] == check
+
+
+def test_draft_is_written_and_nothing_is_sent(client, monkeypatch):
+    from app.ai import draft_message
+    asked = []
+    monkeypatch.setattr(draft_message, "write_draft", lambda kind, request: asked.append((kind, request["id"])) or "Who will come?")
+    r = client.post(f"/api/v1/requests/{TWO}/draft", json={"for": "info"}, headers=AUTH)
+    assert r.json() == {"text": "Who will come?"} and asked == [("info", TWO)]
+    assert supabase.db().tables.get("messages", []) == []
+
+
+def test_no_good_draft_gives_null(client, monkeypatch):
+    from app.ai import draft_message
+    monkeypatch.setattr(draft_message, "write_draft", lambda kind, request: None)
+    assert client.post(f"/api/v1/requests/{TWO}/draft", json={"for": "counter"}, headers=AUTH).json() == {"text": None}
+
+
+@pytest.mark.parametrize("body", [{"for": "approve"}, {"for": "info", "amount": 5000}, {}])
+def test_draft_takes_only_info_or_counter(client, body):
+    assert client.post(f"/api/v1/requests/{TWO}/draft", json=body, headers=AUTH).status_code == 422
+
+
+def test_draft_needs_sign_in_and_a_real_request(client):
+    assert client.post(f"/api/v1/requests/{TWO}/draft", json={"for": "info"}).status_code == 401
+    missing = "00000000-0000-0000-0000-0000000000ff"
+    assert client.post(f"/api/v1/requests/{missing}/draft", json={"for": "info"}, headers=AUTH).status_code == 404
+
+
+def test_oldest_first(client):
+    supabase.db().tables["requests"][0]["score"] = 82   # no low score, so only the order counts
+    codes = [i["code"] for i in client.get("/api/v1/requests?sort=oldest", headers=AUTH).json()["items"]]
+    assert codes == [i["code"] for i in client.get("/api/v1/requests", headers=AUTH).json()["items"]][::-1]
