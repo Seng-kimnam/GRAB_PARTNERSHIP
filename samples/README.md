@@ -15,3 +15,36 @@ Put the correct answers in `expected/` as JSON with the same file name, in the `
 2. If they disagree, they talk and choose one.
 3. Write it in `expected/decisions.csv`: `file,person_1,person_2,agreed`.
 4. Compare with Jev. Target: 8 of 10 the same.
+
+## Compare saved PDF reads (AI1 1.3)
+
+Save each raw ProposalRead in `samples/runs/<run>/<PDF stem>.json`. For a confirmed
+document read failure, save an empty `<PDF stem>.failed` instead. Never mark a
+network or quota error as a damaged document. Leave untested files absent.
+
+From the repository root run `python3 samples/check.py <run>` for all labels or
+add `--first` for the priority set. Supply multiple run names oldest first to
+use the latest available response per PDF. Use one consistent run for final results.
+The script makes no API calls. It prints differences and writes `comparison.csv`
+(or `comparison-first.csv`) inside the last run folder.
+
+Each scalar, score fact, package count and package field counts once. Age and
+visibility lists ignore order. Text ignores case and repeated whitespace.
+Allowed alternative types count as matches. Review differing nonempty names,
+venues and support notes for the same meaning across languages. The automatic
+percentage includes review items in the denominator only. Missing runs are
+reported separately. Rejections use only the two classification flags and damaged
+files use a single failure check. Check the 90% target after reviewing the CSV.
+
+Run offline tests with `python3 -m unittest discover -s samples -p test_check.py`.
+
+The accompanying `fields.csv` (or `fields-first.csv`) groups repeated package fields
+across tiers. To review wording, copy the comparison CSV to `reviews.csv` in the same
+run folder. For each review row, change only its status to `accepted` or `rejected`,
+then rerun the command. An accepted decision counts only if the file, field and both
+values still match. Keep the original responses and expected answers unchanged.
+
+The terminal also shows accuracy by language. Exit code 0 means the selected set
+is complete and reached 90%, 1 means it fell short, and 2 means incomplete,
+invalid or pending review. These are field matches, not the percentage of
+entirely correct PDFs.
