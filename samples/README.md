@@ -48,3 +48,29 @@ The terminal also shows accuracy by language. Exit code 0 means the selected set
 is complete and reached 90%, 1 means it fell short, and 2 means incomplete,
 invalid or pending review. These are field matches, not the percentage of
 entirely correct PDFs.
+
+## AI1 2.1 question matching benchmark
+
+On 28 December 2026, Qwen 4 35B via Vercel AI Gateway matched all 53
+[questions](questions.json) in one live run at commit `e1f3f62`.
+The first 30 standard questions in file order scored **30/30**, exceeding
+the [AI1 target](../docs/roles/AI1.md) of 27/30.
+
+| Question set | Correct | Accuracy |
+| --- | ---: | ---: |
+| Standard (includes the first 30) | 40/40 | 100% |
+| Trick | 13/13 | 100% |
+
+All 53 requests returned valid responses. Mean response time was 1.272 s,
+median 1.156 s, 95th percentile 2.470 s and maximum 3.858 s, excluding
+pauses between requests. Total usage was 54,004 tokens.
+
+To repeat the accuracy check with the test gateway configured, run
+`.venv/bin/python ../samples/check_questions.py` from `backend/`.
+This makes live calls. The [checker](check_questions.py) accepts any listed
+label and requires matching saved answer IDs for `answered` and `partly`.
+Check logs for failures because a fallback to `unknown` can match an expected
+label. Timing and usage were recorded separately for this run.
+
+This measures the matcher on fixed examples. It does not cover Telegram
+delivery or predict accuracy on new questions.
