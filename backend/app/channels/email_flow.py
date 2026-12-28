@@ -5,7 +5,6 @@ import logging
 from app.bot import messages, store
 from app.channels import conversation, intake
 from app.channels.outbox import say
-from app.config import settings
 from app.services import mailbox, supabase
 from app.services.mailbox import MailError
 
@@ -13,8 +12,7 @@ log = logging.getLogger(__name__)
 
 
 def _allowed(sender: str) -> bool:
-    """EMAIL_ALLOWED_SENDERS, with commas between. Empty means everyone."""
-    allowed = {address.strip().lower() for address in settings().email_allowed_senders.split(",")} - {""}
+    allowed = mailbox.allowed_senders()
     return not allowed or sender.lower() in allowed
 
 

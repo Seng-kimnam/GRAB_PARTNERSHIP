@@ -24,6 +24,7 @@ BREVO_TIMEOUT = httpx.Timeout(connect=5.0, read=15.0, write=15.0, pool=5.0)
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_PER_POLL = 20
+_ADDRESS = re.compile(r"[\w.+-]+@[\w.-]+")
 
 # Tests swap these to answer without a real mail server.
 _imap = imaplib.IMAP4_SSL
@@ -223,13 +224,28 @@ def parse(raw: bytes) -> Mail:
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
+def allowed_senders() -> set[str]:
+    """EMAIL_ALLOWED_SENDERS, with commas between. Empty means everyone."""
+    return {address.strip().lower() for address in settings().email_allowed_senders.split(",")} - {""}
+
+
+def _allowed_first(box: imaplib.IMAP4, uids: list[bytes], since: datetime | None) -> list[bytes]:
+    """Mail from the allowed senders goes first. In a full mailbox it would wait behind all the old unread mail."""
+    first: set[bytes] = set()
+    for address in sorted(allowed_senders()):
+        if _ADDRESS.fullmatch(address):
+            _, found = box.uid("search", None, *_search(since, address))
+            first.update((found[0] or b"").split())
+    return [uid for uid in uids if uid in first] + [uid for uid in uids if uid not in first]
+
+
 def _search(since: datetime | None, sender: str | None) -> list[str]:
     words = [] if since else ["UNSEEN"]  # with a start time, a mail that somebody opened in Gmail still counts
     if since:  # Gmail only knows days here, and maybe in another time zone. _arrived_after checks the exact time
         day = since - timedelta(days=1)
         words += ["SINCE", f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}"]
     if sender:
-        if not re.fullmatch(r"[\w.+-]+@[\w.-]+", sender):
+        if not _ADDRESS.fullmatch(sender):
             raise MailError("the sender is not an email address")
         words += ["FROM", f'"{sender}"']
     return words
@@ -265,6 +281,8 @@ def fetch_new(since: datetime | None = None, sender: str | None = None, skip: se
             uids = [uid for uid in (found[0] or b"").split() if uid not in (skip or ())]
             if since:
                 uids = _arrived_after(box, uids, since)
+            if not sender:
+                uids = _allowed_first(box, uids, since)
             mails = []
             for uid in uids[:MAX_PER_POLL]:
                 _, parts = box.uid("fetch", uid, "(BODY.PEEK[])")
