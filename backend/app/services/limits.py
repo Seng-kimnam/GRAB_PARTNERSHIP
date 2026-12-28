@@ -1,7 +1,45 @@
-"""Daily upload limits for organizers. Owner: FS3."""
+"""Upload limits a day and the message limit a minute for organizers. Owner: FS3."""
+import threading
+import time
+from collections import deque
 from dataclasses import dataclass
+from typing import Literal
 
+from app.config import settings
 from app.services import supabase
+
+MINUTE = 60.0
+
+# Counted in memory: right for our one server, and it starts at 0 after a restart
+_lock = threading.Lock()
+_sent: dict[int, deque[float]] = {}
+_told: dict[int, float] = {}
+
+
+def check_message_limit(chat_id: int) -> Literal["ok", "tell", "stop"]:
+    """Call it once for each message or tap. "tell": over the limit, say it once. "stop": they already know."""
+    now = time.monotonic()
+    with _lock:
+        for old in [c for c, times in _sent.items() if now - times[-1] >= MINUTE]:
+            del _sent[old]
+            _told.pop(old, None)
+        times = _sent.setdefault(chat_id, deque())
+        while times and now - times[0] >= MINUTE:
+            times.popleft()
+        if len(times) < settings().organizer_messages_per_minute:
+            times.append(now)
+            return "ok"
+        if now - _told.get(chat_id, -MINUTE) < MINUTE:
+            return "stop"
+        _told[chat_id] = now
+        return "tell"
+
+
+def forget_messages() -> None:
+    """For the tests."""
+    with _lock:
+        _sent.clear()
+        _told.clear()
 
 
 @dataclass(frozen=True)

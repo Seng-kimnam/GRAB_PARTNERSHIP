@@ -611,12 +611,25 @@ def _handle_file(
         logger.warning("Failed to send READING message")
 
 
+def _is_too_fast(chat_id: int) -> bool:
+    """Too many messages in a minute. Checked before the database and AI are used."""
+    result = limits.check_message_limit(chat_id)
+    if result == "tell":
+        try:
+            telegram.send_message(chat_id, messages.TOO_FAST)
+        except TelegramError:
+            logger.warning("Failed to send TOO_FAST message")
+    return result != "ok"
+
+
 def _handle_message(message: dict[str, Any]) -> None:
     chat = message.get("chat") or {}
     if chat.get("type") != "private":
         return
     chat_id = chat.get("id")
     if not isinstance(chat_id, int):
+        return
+    if _is_too_fast(chat_id):
         return
 
     organizer = store.get_or_create_organizer(chat_id)
@@ -809,6 +822,10 @@ def _handle_callback(callback: dict[str, Any]) -> None:
             telegram.answer_callback(callback_id)
         except TelegramError:
             pass
+
+    # the buttons stay, so they can tap again after a minute
+    if _is_too_fast(chat_id):
+        return
 
     data = callback.get("data")
     message_id = msg.get("message_id")
