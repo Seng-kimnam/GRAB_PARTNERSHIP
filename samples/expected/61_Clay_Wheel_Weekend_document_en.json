@@ -1,0 +1,27 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Clay Wheel Weekend",
+  "type": "Festival",
+  "city": "Kampong Cham",
+  "date": "2027-05-11",
+  "venue": "Kiln Gardens",
+  "people": 650,
+  "support_amount": 0,
+  "support_note": "180 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": "RideLeaf",
+  "score_facts": {
+    "main_audience": "community_groups",
+    "ages": [
+      "25_44"
+    ],
+    "parking": "limited",
+    "reach_estimate": 3600,
+    "rides_estimate": 360,
+    "visibility": [
+      "stage",
+      "logo"
+    ]
+  }
+}

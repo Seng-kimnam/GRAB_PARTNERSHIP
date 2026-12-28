@@ -1,0 +1,27 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Canal Lantern Walk",
+  "type": "Community",
+  "city": "Kampot",
+  "date": "2027-05-03",
+  "venue": "Banyan Pier",
+  "people": 480,
+  "support_amount": 0,
+  "support_note": "100 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "community_groups",
+    "ages": [
+      "25_44"
+    ],
+    "parking": "limited",
+    "reach_estimate": 2000,
+    "rides_estimate": 200,
+    "visibility": [
+      "booth",
+      "logo"
+    ]
+  }
+}

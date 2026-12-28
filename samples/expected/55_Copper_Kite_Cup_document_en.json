@@ -1,0 +1,27 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Copper Kite Cup",
+  "type": "Sports",
+  "city": "Phnom Penh",
+  "date": "2027-05-05",
+  "venue": "Copper Oval",
+  "people": 720,
+  "support_amount": 0,
+  "support_note": "160 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "university_students",
+    "ages": [
+      "15_24"
+    ],
+    "parking": "limited",
+    "reach_estimate": 3200,
+    "rides_estimate": 320,
+    "visibility": [
+      "stage",
+      "logo"
+    ]
+  }
+}

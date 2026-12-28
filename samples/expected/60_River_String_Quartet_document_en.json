@@ -1,0 +1,26 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "River String Quartet",
+  "type": "Concert",
+  "city": "Kep",
+  "date": "2027-05-10",
+  "venue": "Cove Theatre",
+  "people": 410,
+  "support_amount": 0,
+  "support_note": "100 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "general_public",
+    "ages": [
+      "25_44"
+    ],
+    "parking": "hard",
+    "reach_estimate": 2000,
+    "rides_estimate": 200,
+    "visibility": [
+      "logo"
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Silk Loom Showcase",
+  "type": "Exhibition",
+  "city": "Pursat",
+  "date": "2027-05-14",
+  "venue": "Loom House",
+  "people": 300,
+  "support_amount": null,
+  "support_note": "Cash, but no amount",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "general_public",
+    "ages": [
+      "25_44"
+    ],
+    "parking": "easy",
+    "reach_estimate": 1400,
+    "rides_estimate": 140,
+    "visibility": [
+      "stage",
+      "logo"
+    ]
+  }
+}

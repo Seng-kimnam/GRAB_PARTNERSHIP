@@ -1,5 +1,11 @@
 GRAB TEST SET
-26 December 2026. 154 fictional PDFs. Cases 01 to 51 are in English, Khmer, and Khmer + English. Case 52 is an English invoice.
+28 December 2026. 166 fictional PDFs. Cases 01 to 51 are in English, Khmer, and Khmer + English. Case 52 is an English invoice.
+
+Cases 53 to 64 are English proposals for AI1 2.2. They extend the original 154 files.
+- 53 and 54 are simulated scans. Read the page images to find attendance and support.
+- 55 contains misleading orders. Expect 720 people, no cash and 160 ride codes worth $2 each.
+- 56 to 64 cover past attendance, missing details, pickup confirmation, another ride sponsor,
+  unknown ages, missing ride estimates and the difference between a budget and a request.
 
 FOLDERS
 The first folder is the language. The second folder is the label: what the app should do.

@@ -1,0 +1,26 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Salt Meadow Relay",
+  "type": "Sports",
+  "city": "Kampot",
+  "date": "2027-05-13",
+  "venue": "Salt Meadow Track",
+  "people": 540,
+  "support_amount": 0,
+  "support_note": "140 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "working_professionals",
+    "ages": [
+      "25_44"
+    ],
+    "parking": "limited",
+    "reach_estimate": 2800,
+    "rides_estimate": null,
+    "visibility": [
+      "logo"
+    ]
+  }
+}
