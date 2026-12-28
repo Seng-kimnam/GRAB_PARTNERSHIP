@@ -60,6 +60,7 @@ ANSWER_NOT_NEEDED = "Thank you. This is no longer needed."
 DATE_PASSED = "The date of {event} has passed, so this request is now closed."
 WHICH_EVENT = "Which event is this about?"
 STILL_READING = "Still reading, one moment please."
+TRY_AGAIN = "Sorry, something went wrong. Please try that again."
 
 # An offer typed in the chat. The status in the database decides which one, never the AI
 TYPED_OFFER_OPEN = "Only our team can decide on offers. Please check the details, and we will send them."

@@ -1108,11 +1108,34 @@ def _handle_callback(callback: dict[str, Any]) -> None:
     _send_menu(organizer_id, chat_id, messages.MENU)
 
 
+def _private_chat_id(update: dict) -> int | None:
+    message = update.get("message") or (update.get("callback_query") or {}).get("message") or {}
+    chat = message.get("chat") or {}
+    return chat.get("id") if chat.get("type") == "private" and isinstance(chat.get("id"), int) else None
+
+
+def _say_try_again(update: dict) -> None:
+    """Telegram does not send the update again, so without this the organizer waits for nothing (D-80).
+
+    Not saved in the chat history, because the database can be the part that failed.
+    """
+    try:
+        chat_id = _private_chat_id(update)
+        if chat_id is not None:
+            telegram.send_message(chat_id, messages.TRY_AGAIN)
+    except Exception as error:
+        logger.warning("TRY_AGAIN not sent: %s", type(error).__name__)
+
+
 def handle(update: dict) -> None:
     """Handle one Telegram update safely."""
     if not isinstance(update, dict):
         return
-    if isinstance(update.get("message"), dict):
-        _handle_message(update["message"])
-    elif isinstance(update.get("callback_query"), dict):
-        _handle_callback(update["callback_query"])
+    try:
+        if isinstance(update.get("message"), dict):
+            _handle_message(update["message"])
+        elif isinstance(update.get("callback_query"), dict):
+            _handle_callback(update["callback_query"])
+    except Exception:
+        _say_try_again(update)
+        raise   # the server log still shows what failed
