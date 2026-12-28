@@ -62,6 +62,12 @@ WHICH_EVENT = "Which event is this about?"
 STILL_READING = "Still reading, one moment please."
 TRY_AGAIN = "Sorry, something went wrong. Please try that again."
 
+# They ask to send a PDF, or send the same one again (D-71)
+ALREADY_READING = "You already sent a PDF. We are still reading it, one moment please."
+ALREADY_DRAFT = "You already sent a PDF, but it is not with our team yet. Please finish it below."
+ALREADY_SENT = "You already sent {event}.\nStatus: {status}.\nNext step: {next_step}\n\nIs it another event? Tap “Upload another file”."
+ALREADY_SENT_EMAIL = "You already sent {event}.\nStatus: {status}.\nNext step: {next_step}"
+
 # An offer typed in the chat. The status in the database decides which one, never the AI
 TYPED_OFFER_OPEN = "Only our team can decide on offers. Please check the details, and we will send them."
 TYPED_OFFER_SENT = "Thank you! Only our team can decide on offers. We sent your message to them, and they will reply here."
@@ -84,6 +90,10 @@ HELLO = "Hello! How can we help?"
 
 ONE_MISSING = "Thank you! We still need one more detail:"
 EDIT_WHICH = "What would you like to change?"
+# They type a change under the summary (D-72)
+CHANGED = "Done! I changed the {details}."
+OLD_SUMMARY = "That was an older message. Please check the newest details here."
+CHANGE_NOT_CLEAR = "Sorry, I didn’t understand that. Tap Edit to change a detail, or Confirm to send it to our team."
 WRONG_PEOPLE = "Please send a number of people, like 1200."
 WRONG_DATE = "Please send a future date, like 14 March 2027."
 WRONG_AMOUNT = "Please send an amount in USD, like 3000."
@@ -116,3 +126,13 @@ MY_PROPOSALS = "Your proposals:"
 NO_PROPOSALS = "You have no proposals yet."
 YOU_WELCOME = "You’re welcome!"
 TOO_FAST = "You are sending messages too fast. Please wait a minute, then send your last message again, or type /menu."
+
+# Facebook Messenger and email (D-66). No buttons there, so these are plain texts
+CHANNEL_SEND_PDF = "Hello! Thank you for contacting Grab Event Partners.\nPlease send your event proposal as a PDF, up to 20 MB. You can send up to {max} a day."
+CHANNEL_STILL_READING = "We are still reading your last proposal. Please send this file again after our reply."
+EMAIL_SUBJECT = "Your proposal to Grab Event Partners"
+CHANNEL_CONFIRM = "Reply YES to send it to Grab, or NO to cancel it."
+CHANNEL_YES_OR_NO = "Please reply YES to send your proposal to Grab, or NO to cancel it."
+CHANNEL_FINISH_FIRST = "Please finish your current proposal first. Reply YES to send it, or NO to cancel it."
+CHANNEL_CANCELLED = "Okay, we cancelled this proposal. You can send a new PDF at any time."
+CHANNEL_OFFER_HINT = "Please reply here to accept, or tell us what you would like to change."

@@ -79,6 +79,7 @@ def request_detail(request_id: str) -> dict | None:
         "asked": money(r["support_amount"]), "note": r["support_note"],
         "packages": [{"id": p["id"], "name": p["name"], "amount": money(p["amount"]), "includes": p["includes"]}
                      for p in sorted(packages, key=lambda p: p["position"])],
+        "same_pdf": supabase.requests_with_same_pdf(r["id"], r["file_id"]),   # only a warning for staff (D-74)
         "rival_app": read.rival_app if read else None,
         "score": r["score"], "score_parts": r["score_parts"],
         "score_notes": scoring.score_notes(read.score_facts) if read else None,

@@ -1,5 +1,8 @@
 """Decides what the bot does with each update. Owner: FS3. Steps are in docs/PRD.md.
 
+Messenger uses the same steps and buttons (D-69). Its organizers have chat_id None, and `message_id` is then the id of
+our saved message.
+
 Never log organizer names, phone numbers, file names or message text.
 """
 from datetime import datetime, timezone
@@ -68,7 +71,7 @@ def _format_still_missing(
 
 def _send_reply_id(
     organizer_id: str,
-    chat_id: int,
+    chat_id: int | None,
     text: str,
     reply_markup: list[list[dict[str, str]]] | None = None,
     *,
@@ -85,6 +88,10 @@ def _send_reply_id(
         request_id=request_id,
         offer_id=offer_id,
     )
+    if chat_id is None:  # a Messenger or email organizer (D-66). Email gets no buttons
+        from app.channels import outbox
+
+        return outbox.send_saved(organizer_id, saved["id"], text, reply_markup, is_offer=offer_id is not None)
     try:
         if reply_markup is not None:
             tg_message_id = telegram.send_buttons(chat_id, text, reply_markup)
@@ -321,10 +328,11 @@ def _handle_upload_prompt(
         _send_reply(organizer_id, chat_id, messages.STILL_READING, buttons.back_to_menu_keyboard())
         return
     open_draft = store.get_open_draft(organizer_id)
-    if open_draft:
+    if open_draft and not _missing_contact_fields(organizer):
         draft_flow.repeat_current_step(organizer_id, chat_id, open_draft, conversation, _send_reply_id)
         return
-    if _missing_contact_fields(organizer):
+    # On Messenger they can send the PDF first. We ask for the contact details after the read
+    if _missing_contact_fields(organizer) and (chat_id is not None or open_draft):
         store.set_step(organizer_id, "contact")
         _send_reply(
             organizer_id,
@@ -334,6 +342,29 @@ def _handle_upload_prompt(
         )
         return
     _send_pdf_prompt(organizer_id, chat_id)
+
+
+# While they type an offer, an answer or a question for the team, the text belongs to that
+_NOT_AN_UPLOAD_STEP = ("counter", "answer", "ask_team", "ask_pick")
+_WITH_OUR_TEAM = ("submitted", "info", "offered", "in_discussion", "expired")
+
+
+def _handle_upload_request(organizer: dict[str, Any], conversation: dict[str, Any], chat_id: int, which: str) -> None:
+    """They typed that they want to send a PDF. Tell them if we already have one, else let them send it (D-71)."""
+    organizer_id = organizer["id"]
+    reading_id = _reading_file_id(conversation)
+    if reading_id:
+        if not after_read.recover_stuck_reading(organizer_id, reading_id):
+            _send_reply(organizer_id, chat_id, messages.ALREADY_READING, buttons.back_to_menu_keyboard())
+        return
+    if store.get_open_draft(organizer_id):
+        _send_reply(organizer_id, chat_id, messages.ALREADY_DRAFT)
+    elif which == "first":
+        sent = next((r for r in store.list_requests_for_organizer(organizer_id) if r["status"] in _WITH_OUR_TEAM), None)
+        if sent:
+            _send_reply(organizer_id, chat_id, faq_flow.already_sent(sent), buttons.already_sent_keyboard())
+            return
+    _handle_upload_prompt(organizer, conversation, chat_id)
 
 
 def _command_from(text: str) -> str | None:
@@ -415,7 +446,7 @@ def _download_and_verify_pdf(
     """Download a Telegram file and verify it starts with %PDF-."""
     markup = buttons.back_to_menu_keyboard() if send_back_button else None
     try:
-        data = telegram.download_file(tg_file_id)
+        data = queue_flow.download_file(chat_id, tg_file_id)
     except FileTooLargeError:
         _send_reply(organizer_id, chat_id, messages.TOO_BIG, markup)
         return None
@@ -463,13 +494,20 @@ def _handle_file(
         _repeat_or_back(organizer, conversation, chat_id, messages.TOO_BIG if oversize else messages.NOT_PDF)
         return
 
-    if step == "contact":
+    # On Messenger people often send the PDF first. We take it, and ask for the contact details after the read
+    pdf_first = chat_id is None and not store.get_open_draft(organizer_id)
+
+    if step == "contact" and chat_id is None and not pdf_first:
+        _repeat_contact_prompt(organizer, organizer_id, chat_id)
+        return
+
+    if step == "contact" and not pdf_first:
         if media_group_id and not store.try_mark_contact_group_sent(organizer_id, media_group_id):
             return
         _repeat_or_back(organizer, conversation, chat_id, messages.TOO_BIG if oversize else messages.NOT_PDF)
         return
 
-    if _missing_contact_fields(organizer):
+    if _missing_contact_fields(organizer) and not pdf_first:
         if media_group_id:
             if not store.try_mark_contact_group_sent(organizer_id, media_group_id):
                 return
@@ -552,6 +590,11 @@ def _handle_file(
 
     data = _download_and_verify_pdf(organizer_id, chat_id, tg_file_id)
     if data is None:
+        return
+
+    same = store.request_with_same_pdf(organizer_id, hashlib.sha256(data).hexdigest())
+    if same:  # exactly this PDF is already with our team, so it is not read again
+        _send_reply(organizer_id, chat_id, faq_flow.already_sent(same), buttons.already_sent_keyboard())
         return
 
     file_id = str(uuid4())
@@ -676,7 +719,17 @@ def _handle_message(message: dict[str, Any]) -> None:
     if _is_too_fast(chat_id):
         return
 
-    organizer = store.get_or_create_organizer(chat_id)
+    on_message(message, store.get_or_create_organizer(chat_id), chat_id)
+
+
+def _asks_the_bot(text: Any) -> bool:
+    """The menu and "I want to send a PDF" always work, also after a request is sent."""
+    return isinstance(text, str) and bool(
+        _command_from(text) in ("/start", "/menu") or parse_answers.is_menu_word(text) or parse_answers.wants_to_send_pdf(text))
+
+
+def on_message(message: dict[str, Any], organizer: dict[str, Any], chat_id: int | None) -> None:
+    """One message, in Telegram's format. channels/messenger_flow.py sends Messenger messages here too."""
     organizer_id = organizer["id"]
     conversation = store.get_or_create_conversation(organizer_id)
     step = conversation.get("step") or "menu"
@@ -697,6 +750,13 @@ def _handle_message(message: dict[str, Any]) -> None:
         return
 
     text = message.get("text")
+    if chat_id is None and step == "menu" and not _asks_the_bot(text):
+        from app.channels import conversation as channel
+
+        if channel.with_staff(organizer_id):  # Messenger: they sent a request, so staff answer and the bot is silent (D-76)
+            channel.save_for_staff(organizer_id, text if isinstance(text, str) else _non_text_placeholder(message), text or "")
+            return
+
     if not isinstance(text, str):
         store.save_message(
             organizer_id=organizer_id,
@@ -715,6 +775,19 @@ def _handle_message(message: dict[str, Any]) -> None:
         return
 
     command = _command_from(text)
+
+    # Asking to send a PDF always works, also in quiet time. It needs no staff and no AI
+    which = parse_answers.wants_to_send_pdf(text) if step not in _NOT_AN_UPLOAD_STEP else None
+    if which:
+        store.save_message(
+            organizer_id=organizer_id,
+            sender="organizer",
+            kind="message",
+            body=text,
+            tg_message_id=message.get("message_id"),
+        )
+        _handle_upload_request(organizer, conversation, chat_id, which)
+        return
 
     if step == "menu" and command not in ("/start", "/menu"):
         quiet = _is_quiet_now(conversation)
@@ -766,10 +839,6 @@ def _handle_message(message: dict[str, Any]) -> None:
         _open_menu_saving_draft(organizer_id, chat_id, conversation)
         return
 
-    if step == "menu" and parse_answers.wants_to_send_pdf(text) and store.with_staff(organizer_id):
-        _handle_upload_prompt(organizer, conversation, chat_id)
-        return
-
     if (conversation.get("data") or {}).get("asking"):  # one answer for each tap on "Ask a question"
         store.update_conversation(organizer_id, remove_keys=("asking",))
 
@@ -795,6 +864,10 @@ def _handle_message(message: dict[str, Any]) -> None:
                 buttons.back_to_menu_keyboard(),
             )
             return
+        open_draft = store.get_open_draft(organizer_id)
+        if open_draft:  # Messenger: the PDF came first
+            draft_flow.show_initial_missing_or_summary(organizer_id, chat_id, open_draft, conversation, _send_reply_id)
+            return
         _send_pdf_prompt(organizer_id, chat_id)
         return
 
@@ -804,6 +877,11 @@ def _handle_message(message: dict[str, Any]) -> None:
 
     if step in draft_flow.DRAFT_STEPS:
         open_draft = store.get_open_draft(organizer_id)
+        if open_draft and chat_id is None and step == "draft_summary":
+            from app.channels import questions
+
+            if questions.on_summary(organizer_id, text, open_draft, conversation, _send_reply_id):
+                return
         if open_draft:
             draft_flow.handle_draft_text(
                 organizer_id,
@@ -814,6 +892,12 @@ def _handle_message(message: dict[str, Any]) -> None:
                 _send_reply_id,
             )
             return
+
+    if chat_id is None:  # Messenger has its own rule for when to use AI (D-68)
+        from app.channels import questions
+
+        questions.on_typed(organizer_id, text, saved_msg["id"])
+        return
 
     # Typed question at the menu goes through FAQ rules / match_question.
     faq_flow.handle_typed_question(
@@ -887,7 +971,11 @@ def _handle_callback(callback: dict[str, Any]) -> None:
         except TelegramError:
             pass
 
-    organizer = store.get_or_create_organizer(chat_id)
+    on_button(data, store.get_or_create_organizer(chat_id), chat_id, msg_id_int)
+
+
+def on_button(data: str, organizer: dict[str, Any], chat_id: int | None, msg_id_int: int | None) -> None:
+    """One tap. `data` is the callback data from buttons.py. Messenger taps come here too."""
     organizer_id = organizer["id"]
     conversation = store.get_or_create_conversation(organizer_id)
 
@@ -896,7 +984,7 @@ def _handle_callback(callback: dict[str, Any]) -> None:
         sender="organizer",
         kind="button",
         body=data,
-        tg_message_id=msg_id_int,
+        tg_message_id=msg_id_int if chat_id is not None else None,
     )
 
     if data.startswith(buttons.INFO_ANSWER_PREFIX):
@@ -920,7 +1008,10 @@ def _handle_callback(callback: dict[str, Any]) -> None:
 
     if data == buttons.DRAFT_CONTINUE:
         open_draft = store.get_open_draft(organizer_id)
-        if open_draft:
+        if open_draft and _missing_contact_fields(organizer):
+            store.set_step(organizer_id, "contact")
+            _repeat_contact_prompt(organizer, organizer_id, chat_id)
+        elif open_draft:
             draft_flow.show_initial_missing_or_summary(
                 organizer_id,
                 chat_id,

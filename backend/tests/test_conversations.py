@@ -64,3 +64,24 @@ def test_sign_in_is_needed(db):
 
 def test_names_in_the_chat(db):
     assert client.get(PATH, headers=AUTH).json()[0]["who"] == "Nary"
+
+
+def test_list_shows_the_channel_and_staff_can_reply_to_messenger(db):
+    """D-66: a Messenger organizer with no name yet shows as "New organizer", and the reply is saved to send."""
+    c = "00000000-0000-0000-0000-00000000000c"
+    db.tables["conversations"].append({"organizer_id": c, "archived_at": None})
+    db.tables["organizers"].append({"id": c, "channel": "messenger", "fb_psid": "psid-1", "tg_chat_id": None})
+    db.tables["messages"].append(message(3, c, at="2026-12-25"))
+    items = {i["organizer_id"]: i for i in client.get("/api/v1/conversations", headers=AUTH).json()}
+    assert (items[c]["channel"], items[c]["name"]) == ("messenger", "New organizer")
+    assert items[A]["channel"] == "telegram"
+    assert client.post(f"/api/v1/conversations/{c}/messages", json={"body": "Hello"}, headers=AUTH).status_code == 200
+
+
+def test_list_shows_the_proposals_of_each_chat(db):
+    db.tables["requests"] = [
+        {"id": "r1", "code": "R1001", "name": "Old Run", "status": "declined", "organizer_id": A, "submitted_at": "2026-12-01", "phone": "012"},
+        {"id": "r2", "code": "R1002", "name": "New Run", "status": "submitted", "organizer_id": A, "submitted_at": "2026-12-20", "phone": "012"}]
+    items = {i["organizer_id"]: i["requests"] for i in client.get("/api/v1/conversations", headers=AUTH).json()}
+    assert items == {A: [{"id": "r2", "code": "R1002", "name": "New Run", "status": "submitted"},
+                         {"id": "r1", "code": "R1001", "name": "Old Run", "status": "declined"}], B: []}

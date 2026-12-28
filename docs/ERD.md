@@ -1,6 +1,6 @@
 # Database
 
-The database is three files, run in this order: `001_init.sql`, `002_ai_rules.sql`, then `003_fact_check.sql`, all in `db/migrations/`. Run 003 once before the new backend goes online. Until it is run, `requests.fact_check` and the `fact_check` job do not exist, and the backend skips the online check. Every table and column is explained on the [Database plan](https://claude.ai/artifact/H5nSu91NgB6JbHXtPaMdRJ) page. If they ever disagree, the SQL files are right.
+The database is five files, run in this order: `001_init.sql`, `002_ai_rules.sql`, `003_fact_check.sql`, `004_channels.sql` (Messenger and email), then `005_messenger_buttons.sql` (Messenger taps), all in `db/migrations/`. Run 003 once before the new backend goes online. Until it is run, `requests.fact_check` and the `fact_check` job do not exist, and the backend skips the online check. Every table and column is explained on the [Database plan](https://claude.ai/artifact/H5nSu91NgB6JbHXtPaMdRJ) page. If they ever disagree, the SQL files are right.
 
 19 tables, 193 columns, 31 links. "Optional" means the column can be empty. `auth_users` belongs to Supabase, so never create it.
 
@@ -53,7 +53,11 @@ erDiagram
   }
   organizers:::people {
     uuid id PK
-    bigint tg_chat_id UK "Telegram identity, no password"
+    bigint tg_chat_id UK "Telegram identity, no password. Empty for Messenger and email (004)"
+    text channel "telegram, messenger or email (004)"
+    text fb_psid UK "Messenger identity; optional (004)"
+    text channel_name "The name on Facebook; optional (005)"
+    text email UK "lower case; optional (004)"
     text contact_name "asked once, in one message; optional"
     text org_name "asked once; optional"
     text phone "asked once; optional"
@@ -247,6 +251,11 @@ erDiagram
     timestamptz handled_at "optional"
     text error "optional"
   }
+  channel_updates:::jobs {
+    text channel PK "messenger or email (004)"
+    text external_id PK "Messenger mid or email Message-ID. Stops the same message twice"
+    timestamptz received_at
+  }
   processing_jobs:::jobs {
     bigint id PK
     text kind "read_proposal, score_request, advice, fact_check, send_message, tell_event, group_alert"
@@ -299,8 +308,8 @@ Call them only through `backend/app/services/supabase.py`. Never change these ro
 | Telegram delivered the offer | `offer_delivered` | The 7 days start again from now, until 23:59 |
 | Ask for info | `ask_info` | An open offer stays open |
 | Decline | `decline_request` | A reason |
-| Accept, decline or counter an offer | `accept_offer`, `decline_offer`, `counter_offer` | The Telegram chat owns the offer |
-| Answer our question | `answer_info` | The chat owns the request |
+| Accept, decline or counter an offer | `accept_offer`, `decline_offer`, `counter_offer` | The Telegram chat, or the Messenger organizer (005), owns the offer |
+| Answer our question | `answer_info` | The chat or the Messenger organizer owns the request |
 | Still interested | `still_interested` | The offer has ended |
 | Every minute | `close_due` | Ends offers, closes unanswered and past requests |
 | Once a day | `clean_old` | Deletes updates and finished jobs older than 30 days |

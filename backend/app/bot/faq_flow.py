@@ -28,8 +28,8 @@ ALLOWED_MATCH_LABELS = {
 }
 
 _ACK_WORDS = {
-    "ok", "okay", "thanks", "thank you", "thx", "ty", "ok thanks", "okay thanks", "ok thank you", "okay thank you",
-    "thanks a lot", "many thanks", "thank you so much", "thank you very much", "thanks so much", "got it",
+    "ok", "okay", "thanks", "thank you", "thx", "ty", "tnx", "ok thanks", "okay thanks", "ok thank you", "okay thank you", "thanks a lot",
+    "many thanks", "thank you so much", "thank you very much", "thanks so much", "ok got it", "got it", "got it thanks", "akun", "orkun",
 }
 
 _PRIVATE_RE = re.compile(
@@ -70,7 +70,7 @@ _STATUS_TEXT: dict[str, tuple[str, str]] = {
 
 _OPEN_OR_APPROVED_STATUSES = {"submitted", "info", "offered", "in_discussion", "expired", "approved"}
 
-_LABEL_REPLIES = {
+LABEL_REPLIES = {
     "about_bot": messages.WHO,
     "off_topic": messages.OFF_TOPIC,
     "other_grab": messages.OTHER_GRAB,
@@ -80,7 +80,7 @@ _LABEL_REPLIES = {
 
 def is_ack_only(text: str) -> bool:
     """True only when the entire message is "ok" or a thank you."""
-    cleaned = " ".join(re.sub(r"[!.,]", " ", text.lower()).split()).rstrip("? ")
+    cleaned = re.sub(r"[^\w']+", " ", text.lower()).strip()
     return cleaned in _ACK_WORDS
 
 
@@ -115,7 +115,7 @@ def read_match_result(raw: Any, valid_ids: set[int]) -> tuple[str, list[int]]:
     return label, []
 
 
-def _call_match_question(question: str, answers: list[dict[str, Any]]) -> tuple[str, list[int]]:
+def pick_answer(question: str, answers: list[dict[str, Any]]) -> tuple[str, list[int]]:
     fn = getattr(match_question_mod, "match_question", None)
     if not callable(fn):
         return "unknown", []
@@ -135,6 +135,13 @@ def _call_match_question(question: str, answers: list[dict[str, Any]]) -> tuple[
         logger.warning("match_question failed")
         return "unknown", []
     return read_match_result(raw, valid_ids)
+
+
+def already_sent(request: dict[str, Any], *, email: bool = False) -> str:
+    """ "You already sent Fun Run", with its status. Never the score or a staff name."""
+    status, next_step = _STATUS_TEXT.get(request["status"], ("With our team", "We will reply here soon."))
+    text = messages.ALREADY_SENT_EMAIL if email else messages.ALREADY_SENT
+    return text.format(event=request["name"], status=status, next_step=next_step)
 
 
 def format_my_proposals(requests: list[dict[str, Any]]) -> str:
@@ -207,7 +214,7 @@ def handle_typed_question(
 
     answers = store.list_bot_answers()
     by_id = {int(row["id"]): row for row in answers}
-    label, answer_ids = _call_match_question(text, answers)
+    label, answer_ids = pick_answer(text, answers)
 
     saved = store.save_bot_question(
         organizer_id=organizer_id,
@@ -229,8 +236,8 @@ def handle_typed_question(
             send_fn(organizer_id, chat_id, reply_text, buttons.after_faq_keyboard())
         return
 
-    if label in _LABEL_REPLIES:
-        send_fn(organizer_id, chat_id, _LABEL_REPLIES[label], buttons.back_to_menu_keyboard())
+    if label in LABEL_REPLIES:
+        send_fn(organizer_id, chat_id, LABEL_REPLIES[label], buttons.back_to_menu_keyboard())
         return
 
     if label == "offer":
@@ -268,7 +275,7 @@ def handle_draft_question(
 
     answers = store.list_bot_answers()
     by_id = {int(row["id"]): row for row in answers}
-    label, answer_ids = _call_match_question(text, answers)
+    label, answer_ids = pick_answer(text, answers)
     store.save_bot_question(
         organizer_id=organizer_id,
         question=text,
@@ -283,8 +290,8 @@ def handle_draft_question(
         send_fn(organizer_id, chat_id, reply_text, None)
         return
 
-    if label in _LABEL_REPLIES:
-        send_fn(organizer_id, chat_id, _LABEL_REPLIES[label], None)
+    if label in LABEL_REPLIES:
+        send_fn(organizer_id, chat_id, LABEL_REPLIES[label], None)
         return
 
     if label == "offer":

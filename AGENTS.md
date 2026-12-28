@@ -50,7 +50,8 @@ Free kit, "Handled by" or "Take over", a private PDF link that expires, "not sur
 - Use made-up proposals only. We are on the free Gemini plan.
 - Which AI key to use. Keep the cost as low as possible:
   - **Testing (now):** 1. If the model is free on Vercel AI Gateway, use `AI_GATEWAY_API_KEY`. 2. If not, use `GEMINI_API_KEY` (free plan) for Gemini, and `OPENROUTER_API_KEY` for Jev, Gemma and other small models.
-  - **Deployed app:** only `GEMINI_API_KEY` for Gemini, and `OPENROUTER_API_KEY` for Jev, Gemma and other small models. Never `AI_GATEWAY_API_KEY`.
+  - **Deployed app:** only `GEMINI_API_KEY` for Gemini, and `OPENROUTER_API_KEY` for Jev, Gemma and other small models. Never `AI_GATEWAY_API_KEY`, except for typed questions (next line).
+  - **Typed questions in the Telegram and Messenger chat (D-68):** only the Vercel AI Gateway, with `AI_GATEWAY_API_KEY` and `AI_GATEWAY_MODEL`, through `backend/app/ai/gateway.py`. Nothing else uses it.
   - Check that a model is still free before you use it. Never call Gemini through OpenRouter, and never add billing to the Gemini project.
 - Never send a person’s name, a phone number, a quote from the PDF or the PDF itself to Jev.
 - Send Tavily only the event name, the city and the organization. Use the free plan with `TAVILY_API_KEY`, never add a card.

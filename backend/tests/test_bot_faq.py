@@ -458,6 +458,14 @@ def test_draft_question_uses_ask_later_and_never_starts_ask_grab(env, monkeypatc
     assert messages.ASK_VENUE in tg.sent[-1]["text"]
 
 
+def test_asking_to_send_a_pdf_works_in_quiet_time(env):
+    db, tg = env
+    db.tables["conversations"][0]["quiet_until"] = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
+    handlers.handle(_txt(111, "Hello I want to send my pdf", msg_id=1))
+    assert [m["chat_id"] for m in tg.sent] == [111]   # nothing goes to the staff group
+    assert not db.tables["messages"][0].get("needs_reply")
+
+
 def test_quiet_time_group_question_sent_only_when_no_other_waiting_message(env):
     db, tg = env
     db.tables["conversations"][0]["quiet_until"] = (datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()

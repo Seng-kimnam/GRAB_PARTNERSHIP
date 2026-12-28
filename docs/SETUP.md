@@ -91,7 +91,7 @@ Do not set a Health Check Path in Render. That check does not come through Cloud
 | Key | Where |
 |---|---|
 | Supabase publishable key | `frontend/.env.local` and Vercel. It is safe to be seen |
-| Supabase **secret** key, Telegram, R2, Gemini, OpenRouter, Tavily, `CRON_SECRET` | `backend/.env` and Render. **Never** in `frontend/`, Git or a chat |
+| Supabase **secret** key, Telegram, R2, Gemini, OpenRouter, Vercel AI Gateway (`AI_GATEWAY_API_KEY`), Tavily, `CRON_SECRET` | `backend/.env` and Render. **Never** in `frontend/`, Git or a chat |
 | `ORIGIN_SECRET` | The Cloudflare Worker `api` and Render. Empty on your computer |
 
 ## Share keys safely

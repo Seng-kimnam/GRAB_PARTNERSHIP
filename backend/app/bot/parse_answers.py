@@ -11,22 +11,27 @@ from app.services.scoring import CITY_NAMES
 CAMBODIA_TZ = ZoneInfo("Asia/Phnom_Penh")
 
 _KHMER_RE = re.compile(r"[\u1780-\u17FF\u19E0-\u19FF]")
-_GREETINGS = {
-    "hi",
-    "hello",
-    "hey",
-    "good morning",
-    "good afternoon",
-    "good evening",
-}
+# "Wassup", "Hiii!", "hey there", "Hello Grab team, how are you?". Only when the whole message is a greeting
+_HELLO = (
+    r"(?:hi+|hello+|helo|hey+|hiya|yo+|sup|greetings|good (?:morning|afternoon|evening|day)|morning|evening|"
+    r"wh?at'?s up|wh?ass?up+|wh?at up|wazz?up+|suo?s ?de[iy]|chum ?reap ?suor)"
+)
+_HELLO_WHO = r"(?:there|all|everyone|team|grab|bot|bro|bong|sir|madam|friends?|guys)"
+_HOW_ARE_YOU = r"how (?:are|r) (?:you|u)(?: (?:doing|today))*|how'?s it going|how do you do"
+_GREETING_RE = re.compile(rf"(?:{_HELLO}(?: {_HELLO_WHO})*(?: (?:{_HELLO}|{_HOW_ARE_YOU}))?|{_HOW_ARE_YOU})(?: {_HELLO_WHO})*")
 _MENU_WORDS = {"menu", "start", "help"}
-# "Hello, I want to send another pdf". The whole text must fit, so other questions about files go to staff
+# "Hello I want to send my pdf". The whole text must fit, so "Can I send a Word file?" stays a question
+_A_FILE = r"(?:pdf|proposal|file|document|doc)s?"
+_WHICH_ONE = r"(?:an?|the|my|our|this|one|new|another|second|other|more|event|events|sponsorship|sponsor)"
 _SEND_PDF_RE = re.compile(
-    r"(?:(?:hi|hello|hey|please|ok|okay) )*"
-    r"(?:(?:i|we) (?:just )?(?:want to|wanna|would like to|need to|will|can)|(?:i|we)'(?:d like to|ll)"
-    r"|(?:how|where) (?:can|do|should) (?:i|we)|(?:can|could|may) (?:i|we)|let me)? ?"
-    r"(?:send|upload|submit)(?: you)?(?: (?:an?|the|my|our|this|one|new|another|second|other|more|event|sponsorship))*"
-    r" (?:pdf|proposal|file)s?(?: (?:pdf|file))?(?: (?:here|now|please|again))*"
+    rf"(?:(?:{_HELLO}|{_HELLO_WHO}|please|pls|ok|okay|so|and) )*"
+    r"(?:(?:i|we) (?:just )?(?:(?:want|wanna|would like|need|have|am ready|are ready|am trying|are trying)(?: to)?|will|can)"
+    r"|(?:i|we)'(?:d like to|ll|m ready to|re ready to)|wanna|want to"
+    r"|(?:how|where) (?:can|do|to|should|could) ?(?:i|we)?|(?:can|could|may) (?:i|we)|let me|help me(?: to)?)?"
+    rf" ?(?P<verb>(?:send|upload|submit|attach|share|give)(?: (?:you|in|over))?)?"
+    rf"(?P<which>(?: {_WHICH_ONE})*) (?P<file>{_A_FILE}(?: {_A_FILE})?)"
+    r"(?: (?:to|for) (?:send|upload|submit|share|you|grab|the team|your team|review|sponsorship|my event|our event))*"
+    r"(?: (?:here|now|today|please|pls|again|bro|bong))*"
 )
 _LIST_NUMBER_RE = re.compile(r"^\d+[.)]\s+")
 _NUMBERED_ITEM_RE = re.compile(r"^\s*(\d+)[.)]\s+(.*)$", re.DOTALL)
@@ -52,6 +57,21 @@ PHONE_MIN_DIGITS = 8
 PHONE_MAX_DIGITS = 15
 MAX_SHORT_TEXT_LEN = 200
 MAX_INCLUDES_LEN = 300
+
+
+def _plain(text: str) -> str:
+    """Small letters and single spaces, no emojis or signs."""
+    return " ".join(re.sub(r"[^a-z' ]", " ", text.lower().replace("’", "'")).split())
+
+
+def wants_to_send_pdf(text: str) -> str | None:
+    """They ask to send a PDF: "first", or "another" if they say that it is a new one. None: something else (D-71)."""
+    if len(text) > 120 or re.search(r"\d", text):
+        return None
+    match = _SEND_PDF_RE.fullmatch(_plain(text))
+    if not match or not (match["verb"] or re.search(r"\b(?:i|we) (?:have|want|need)\b", match[0])):
+        return None
+    return "another" if re.search(r"\b(?:another|new|second|other|more)\b", match["which"]) else "first"
 
 
 def has_meaningful_text(raw: str) -> bool:
@@ -193,14 +213,8 @@ def has_khmer(text: str) -> bool:
 
 def is_greeting(text: str) -> bool:
     """True only when the entire message is a simple greeting."""
-    cleaned = re.sub(r"\s+", " ", text.strip()).rstrip("!.,?").strip().lower()
-    return cleaned in _GREETINGS
-
-
-def wants_to_send_pdf(text: str) -> bool:
-    """True only when the entire message asks to send a PDF. Fixed rules, no AI."""
-    plain = re.sub(r"[^\w' ]", " ", text.lower().replace("’", "'"))
-    return bool(_SEND_PDF_RE.fullmatch(" ".join(plain.split())))
+    cleaned = re.sub(r"[^\w']+", " ", text.lower().replace("’", "'")).strip()   # also takes out emojis
+    return bool(_GREETING_RE.fullmatch(cleaned))
 
 
 def is_menu_word(text: str) -> bool:

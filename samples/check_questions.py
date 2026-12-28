@@ -1,5 +1,5 @@
 """Sends samples/questions.json to the real Qwen and prints what is wrong. Not in the tests.
-With AI_GATEWAY_API_KEY it takes about 11 minutes, because the free plan allows 5 requests a minute. With OpenRouter it costs less than 1 cent.
+It takes about 11 minutes, because the Vercel AI Gateway allows about 5 requests a minute (D-68).
 
 Run it from backend/:  .venv/bin/python ../samples/check_questions.py
 Each line of the file: the message, the labels that are right, the saved answers it needs, and "trick" for a false order.
@@ -14,7 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 from app.ai import match_question as mq  # noqa: E402
-from app.config import settings  # noqa: E402
 
 FIRST_DATA = (ROOT / "db/migrations/001_init.sql").read_text().split("insert into public.bot_answers")[1]
 ANSWERS = [{"id": n, "question": q, "answer": a, "other_words": ""}
@@ -38,7 +37,7 @@ def main() -> None:
         right[kind] += ok
         if not ok:
             print(f"WRONG  {message}\n       got {result}, right is {labels} {ids}", flush=True)
-        time.sleep(12.5 if settings().ai_gateway_api_key else 0)
+        time.sleep(12.5)
     print({k: f"{right[k]} of {total[k]}" for k in total})
 
 

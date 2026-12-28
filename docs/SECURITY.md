@@ -49,6 +49,7 @@ Three keys from the old project were shown in a log. A new repo does not make th
 ## Tests to write
 - [x] No token gives 401. A signed-in person who is not staff gets 403
 - [ ] A reviewer gets 403 on every `/admin` call (the check works, test each new page)
+- [x] An admin gets 403 on every decision about a request
 - [x] Sending `status`, `role` or `amount` to Approve gives 422, also for a counter
 - [ ] The publishable key reads zero rows from every table (the database test already checks this)
 - [x] A wrong Telegram secret gives 403

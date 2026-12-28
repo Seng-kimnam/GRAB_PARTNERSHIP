@@ -5,7 +5,10 @@ from tests.fakedb import FakeDB, load_schema
 
 def test_schema_loaded_from_sql_migrations():
     schema = load_schema()
-    assert len(schema) == 19
+    assert len(schema) == 20
+    # 004_channels.sql: a new table, new columns, and tg_chat_id may be empty
+    assert {"channel", "fb_psid", "email"}.issubset(schema["organizers"].columns)
+    assert "tg_chat_id" not in schema["organizers"].not_null_no_default
     # Includes columns added by 002_ai_rules.sql.
     assert "reach_percent" in schema["rules_versions"].columns
     assert "event_types" in schema["rules_versions"].columns

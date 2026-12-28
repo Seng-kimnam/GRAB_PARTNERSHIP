@@ -58,6 +58,16 @@ def test_admin_pages(client):
     assert client.get("/test-admin", headers=AUTH).status_code == 200
 
 
+@pytest.mark.parametrize("path, body", [
+    ("approve", {}), ("approve-counter", {"offer_id": ID}), ("offers", {"amount": 100, "includes": "logo"}), ("offers/keep", None),
+    ("ask", {"question": "Who comes?"}), ("draft", {"for": "info"}), ("decline", {"reason": "Too late"})])
+def test_only_a_reviewer_decides(client, monkeypatch, path, body):
+    monkeypatch.setattr(supabase, "_rpc", lambda *a: pytest.fail("An admin made a decision"))
+    client.staff["role"] = "admin"
+    r = client.post(f"/api/v1/requests/{ID}/{path}", json=body, headers=AUTH)
+    assert (r.status_code, r.json()["detail"]) == (403, "Only a reviewer can decide.")
+
+
 @pytest.mark.parametrize("extra", [{"amount": 1}, {"status": "approved"}, {"role": "admin"}])
 def test_approve_refuses_extra_fields(client, extra):
     assert client.post(APPROVE, json=extra, headers=AUTH).status_code == 422
@@ -189,3 +199,19 @@ def test_the_main_address_says_the_backend_is_alive(client, path):
 
 def test_the_bare_address_shows_nothing(client):
     assert client.get("/").status_code == 404
+
+
+def test_the_empty_lines_of_env_example_use_the_defaults(tmp_path, monkeypatch):
+    """A copy of .env.example with only the required keys filled in must start."""
+    from pathlib import Path
+
+    from app.config import Settings
+    lines = (Path(__file__).parents[1] / ".env.example").read_text()
+    env = tmp_path / ".env"
+    env.write_text(lines)
+    for name in ("EMAIL_SMTP_PORT", "EMAIL_IMAP_HOST", "MESSENGER_GRAPH_VERSION", "AI_GATEWAY_MODEL"):
+        assert f"\n{name}=\n" in lines
+        monkeypatch.delenv(name, raising=False)
+    made = Settings(_env_file=env)
+    assert (made.email_smtp_port, made.email_imap_host, made.messenger_graph_version) == (465, "imap.gmail.com", "v23.0")
+    assert made.ai_gateway_model and made.email_address == "" and made.messenger_app_secret == ""

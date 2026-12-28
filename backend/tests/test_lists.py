@@ -30,13 +30,13 @@ def client(monkeypatch):
     )
     monkeypatch.setattr(supabase, "db", lambda: fake)
     monkeypatch.setattr(supabase, "user_id_from_token", lambda t: "s1" if t == "good" else None)
-    monkeypatch.setattr(supabase, "get_staff", lambda _: {"user_id": "s1", "display_name": "Dara", "role": "admin", "disabled_at": None})
+    monkeypatch.setattr(supabase, "get_staff", lambda _: {"user_id": "s1", "display_name": "Dara", "role": "reviewer", "disabled_at": None})
     monkeypatch.setattr(supabase, "budget_left", lambda: 17400.0)
     return TestClient(app)
 
 
 def test_me(client):
-    assert client.get("/api/v1/me", headers=AUTH).json() == {"user_id": "s1", "name": "Dara", "role": "admin"}
+    assert client.get("/api/v1/me", headers=AUTH).json() == {"user_id": "s1", "name": "Dara", "role": "reviewer"}
 
 
 @pytest.mark.parametrize("path", ["/me", "/requests", f"/requests/{ONE}"])
@@ -60,9 +60,20 @@ def test_search_and_status(client):
 def test_detail_has_the_agreed_names_and_no_secrets(client):
     r = client.get(f"/api/v1/requests/{TWO}", headers=AUTH)
     assert set(r.json()) == {"id", "code", "status", "name", "type", "city", "venue", "date", "people", "asked", "note",
-                             "packages", "rival_app", "score", "score_parts", "score_notes", "weights", "rule_checks",
+                             "packages", "same_pdf", "rival_app", "score", "score_parts", "score_notes", "weights", "rule_checks",
                              "advice", "fact_check", "offer", "organizer_said", "organizer", "agreed", "budget_left", "history"}
     assert "secret/key" not in r.text and "777" not in r.text
+
+
+def test_staff_see_the_same_pdf_from_another_organizer(client):
+    tables = supabase.db().tables
+    tables["proposal_files"][0]["sha256"] = "same"
+    tables["proposal_files"] += [{"id": "f2", "organizer_id": "o2", "sha256": "same"}, {"id": "f3", "organizer_id": "o3", "sha256": "other"}]
+    tables["requests"][0].update(file_id="f2", organizer_id="o2", status="declined")
+    tables["requests"].append({**request_row("00000000-0000-0000-0000-00000000000c", "R1003", "Other", 70), "file_id": "f3"})
+    assert client.get(f"/api/v1/requests/{TWO}", headers=AUTH).json()["same_pdf"] == [{"id": ONE, "code": "R1001"}]
+    assert client.get(f"/api/v1/requests/{ONE}", headers=AUTH).json()["same_pdf"] == [{"id": TWO, "code": "R1002"}]
+    assert client.get("/api/v1/requests/00000000-0000-0000-0000-00000000000c", headers=AUTH).json()["same_pdf"] == []
 
 
 def test_unknown_request(client):

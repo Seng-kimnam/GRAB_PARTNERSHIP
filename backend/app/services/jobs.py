@@ -87,11 +87,21 @@ def send_message(data: dict) -> None:
             if when > datetime.now(timezone.utc):
                 raise NotYet(when)
         chat_id = supabase.chat_id_of(message["organizer_id"])
-        if message["sender"] == "bot" and message["offer_id"]:
-            tg_id = telegram.send_buttons(chat_id, message["body"], buttons.offer_keyboard(message["offer_id"]))
+        if chat_id is None:  # a Messenger or email organizer (D-66)
+            from app.channels import outbox
+
+            organizer = supabase.organizer_address(message["organizer_id"])
+            if not organizer:
+                return
+            offer = message["sender"] == "bot" and message["offer_id"]
+            outbox.deliver(organizer, message["body"], buttons.offer_keyboard(message["offer_id"]) if offer else None, message["id"])
+            supabase.set_delivery(message["id"], "sent")
         else:
-            tg_id = telegram.send_message(chat_id, message["body"])
-        supabase.set_delivery(message["id"], "sent", tg_id)
+            if message["sender"] == "bot" and message["offer_id"]:
+                tg_id = telegram.send_buttons(chat_id, message["body"], buttons.offer_keyboard(message["offer_id"]))
+            else:
+                tg_id = telegram.send_message(chat_id, message["body"])
+            supabase.set_delivery(message["id"], "sent", tg_id)
     elif message["delivery"] != "sent":
         return
     # Also on a second try after the send worked. The database sets the date only once.

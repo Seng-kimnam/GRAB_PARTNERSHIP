@@ -63,7 +63,7 @@ Every proposal is read, scored and visible, so staff can review the strongest ev
 | S8e | "Write a draft" writes the words for Ask for info or a counter offer. Staff type the amount, check the text and send it |
 | S8f | The request page shows the online check: links that were found, or "We couldn't find this online. This doesn't mean it's fake." It hides nothing and never changes the score |
 | S9 | Staff can open the PDF at any time while signed in |
-| S9b | After a staff reply, the organizer's messages go straight to staff for 24 hours |
+| S9b | After a staff reply, the organizer's messages go straight to staff for 24 hours. Asking to send a PDF still gets the bot's answer |
 | S10 | The portal works in light and dark, on a phone, tablet and computer |
 
 ### Admin
@@ -125,7 +125,7 @@ Another ride app as a sponsor is not a rule. Staff see its name, and it does not
 | Event date passes | Close it, tell the organizer, free the money |
 
 ## Not in this version
-Message not delivered, cancel or change after sending, phone change, cancelling an approved event, two people sending the same event, the same file twice, Khmer, voice messages, long partnership deals.
+Message not delivered, cancel or change after sending, phone change, cancelling an approved event, two people sending the same event, Khmer, voice messages, long partnership deals.
 
 ## How we know it works
 The test scenarios pass on the real bot and portal (link in `README.md`), and the numbers in `USER-TEST.md` reach their targets.

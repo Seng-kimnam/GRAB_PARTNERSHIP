@@ -52,15 +52,14 @@ def remove_all_offer_buttons(
             _safe_remove_buttons(chat_id, msg_id)
 
 
-def _offer_owned_by_chat(offer_id: str, chat_id: int) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+def _offer_owned_by(offer_id: str, organizer_id: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     offer = store.get_offer_by_id(offer_id)
     if not offer:
         return None, None
     request = store.get_request_by_id(offer["request_id"])
     if not request:
         return None, None
-    organizer = store.get_organizer_by_id(request["organizer_id"])
-    if not organizer or organizer.get("tg_chat_id") != chat_id:
+    if request["organizer_id"] != organizer_id:
         return None, None
     return offer, request
 
@@ -89,7 +88,7 @@ def _handle_closed_or_missing(
     send_fn: SendFn,
 ) -> None:
     _safe_remove_buttons(chat_id, message_id)
-    offer, _ = _offer_owned_by_chat(offer_id, chat_id)
+    offer, _ = _offer_owned_by(offer_id, organizer_id)
     if offer is not None:
         remove_all_offer_buttons(chat_id, offer["request_id"], offer_id=offer_id, extra_ids=(message_id,))
         _clear_counter_if_matches(organizer_id, conversation, offer_id)
@@ -162,11 +161,11 @@ def handle_accept(
     send_fn: SendFn,
 ) -> None:
     try:
-        supabase.accept_offer(offer_id, chat_id)
+        supabase.accept_offer(offer_id, supabase.tapper(chat_id, organizer_id))
     except supabase.RuleError as err:
         reason = str(err)
         if reason == "over_budget":
-            offer, request = _offer_owned_by_chat(offer_id, chat_id)
+            offer, request = _offer_owned_by(offer_id, organizer_id)
             if request is not None and not store.has_budget_problem_message(request["id"], offer_id):
                 store.save_budget_problem_message(organizer_id, request["id"], offer_id)
             send_fn(organizer_id, chat_id, messages.OFFER_NO_BUDGET, buttons.back_to_menu_keyboard())
@@ -199,7 +198,7 @@ def handle_decline_prompt(
     conversation: dict[str, Any],
     send_fn: SendFn,
 ) -> None:
-    offer, request = _offer_owned_by_chat(offer_id, chat_id)
+    offer, request = _offer_owned_by(offer_id, organizer_id)
     if not offer or not request or offer.get("status") != "open":
         _handle_closed_or_missing(offer_id, organizer_id, chat_id, message_id, conversation, send_fn)
         return
@@ -221,7 +220,7 @@ def handle_decline_yes(
     send_fn: SendFn,
 ) -> None:
     try:
-        supabase.decline_offer(offer_id, chat_id)
+        supabase.decline_offer(offer_id, supabase.tapper(chat_id, organizer_id))
     except supabase.RuleError as err:
         if str(err) in ("offer_closed", "already_changed", "not_found"):
             _handle_closed_or_missing(offer_id, organizer_id, chat_id, message_id, conversation, send_fn)
@@ -252,7 +251,7 @@ def handle_keep_offer(
     if message_id != orig_msg_id:
         _safe_remove_buttons(chat_id, message_id)
 
-    offer, _ = _offer_owned_by_chat(offer_id, chat_id)
+    offer, _ = _offer_owned_by(offer_id, organizer_id)
     if not offer or offer.get("status") != "open":
         _handle_closed_or_missing(offer_id, organizer_id, chat_id, message_id, conversation, send_fn)
         return
@@ -274,7 +273,7 @@ def handle_counter_start(
     conversation: dict[str, Any],
     send_fn: SendFn,
 ) -> None:
-    offer, _ = _offer_owned_by_chat(offer_id, chat_id)
+    offer, _ = _offer_owned_by(offer_id, organizer_id)
     if not offer or offer.get("status") != "open":
         _handle_closed_or_missing(offer_id, organizer_id, chat_id, message_id, conversation, send_fn)
         return
@@ -308,7 +307,7 @@ def start_counter_from_typed_offer(
     send_fn: SendFn,
 ) -> bool:
     """Start the counter flow from a typed offer message. Returns False if the offer is no longer open."""
-    offer, _ = _offer_owned_by_chat(offer_id, chat_id)
+    offer, _ = _offer_owned_by(offer_id, organizer_id)
     if not offer or offer.get("status") != "open":
         return False
 
@@ -364,7 +363,7 @@ def handle_counter_text(
         return
 
     offer_id = counter["offer_id"]
-    offer, _ = _offer_owned_by_chat(offer_id, chat_id)
+    offer, _ = _offer_owned_by(offer_id, organizer_id)
     if not offer or offer.get("status") != "open":
         _handle_closed_or_missing(offer_id, organizer_id, chat_id, None, conversation, send_fn)
         return
@@ -414,7 +413,7 @@ def handle_counter_edit(
     conversation: dict[str, Any],
     send_fn: SendFn,
 ) -> None:
-    offer, _ = _offer_owned_by_chat(offer_id, chat_id)
+    offer, _ = _offer_owned_by(offer_id, organizer_id)
     if not offer or offer.get("status") != "open":
         _handle_closed_or_missing(offer_id, organizer_id, chat_id, message_id, conversation, send_fn)
         return
@@ -458,7 +457,7 @@ def handle_counter_confirm(
     )
 
     if not has_notes:
-        offer, _ = _offer_owned_by_chat(offer_id, chat_id)
+        offer, _ = _offer_owned_by(offer_id, organizer_id)
         if not offer or offer.get("status") != "open":
             _handle_closed_or_missing(offer_id, organizer_id, chat_id, message_id, conversation, send_fn)
             return
@@ -480,7 +479,7 @@ def handle_counter_confirm(
         return
 
     try:
-        supabase.counter_offer(offer_id, chat_id, int(counter["amount"]), counter["includes"].strip())
+        supabase.counter_offer(offer_id, supabase.tapper(chat_id, organizer_id), int(counter["amount"]), counter["includes"].strip())
     except supabase.RuleError as err:
         if str(err) in ("offer_closed", "already_changed", "not_found"):
             _handle_closed_or_missing(offer_id, organizer_id, chat_id, message_id, conversation, send_fn)
@@ -512,7 +511,7 @@ def handle_still_interested(
 ) -> None:
     """Handle tapping 'I’m still interested' after an offer ended."""
     try:
-        supabase.still_interested(request_id, chat_id)
+        supabase.still_interested(request_id, supabase.tapper(chat_id, organizer_id))
     except supabase.RuleError as err:
         if str(err) in ("already_changed", "not_found"):
             _safe_remove_buttons(chat_id, message_id)

@@ -394,6 +394,16 @@ def has_proposals(organizer_id: str) -> bool:
     return bool(rows)
 
 
+def request_with_same_pdf(organizer_id: str, sha256: str) -> dict[str, Any] | None:
+    """The organizer's request that was made from exactly this PDF and is not declined or closed, if any."""
+    files = db().table("proposal_files").select("id").eq("organizer_id", organizer_id).eq("sha256", sha256).execute().data
+    ids = {row["id"] for row in files}
+    if not ids:
+        return None
+    rows = db().table("requests").select("id,name,status,file_id").eq("organizer_id", organizer_id).execute().data
+    return next((r for r in rows if r.get("file_id") in ids and r["status"] not in ("declined", "closed")), None)
+
+
 def list_requests_for_organizer(organizer_id: str) -> list[dict[str, Any]]:
     """Fetch an organizer's newest 10 requests for My proposals (never score or staff name)."""
     return (
