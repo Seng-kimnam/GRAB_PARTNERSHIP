@@ -1,15 +1,16 @@
-"""Email: read new mail with IMAP and reply with Brevo (or SMTP on your computer). Owner: FS3. See docs/CHANNELS.md.
+"""Email: read new mail with IMAP, and Gmail sends our replies (D-83). Owner: FS3. See docs/CHANNELS.md.
 
 Never log addresses, subjects, mail text or file names.
 """
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from email import message_from_bytes, policy
 from email.message import EmailMessage
-from email.utils import make_msgid, parseaddr
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
 import hashlib
 from html.parser import HTMLParser
 import imaplib
+import logging
 import re
 import smtplib
 import ssl
@@ -19,11 +20,15 @@ import httpx
 
 from app.config import settings
 
-BREVO_URL = "https://api.brevo.com/v3/smtp/email"
-BREVO_TIMEOUT = httpx.Timeout(connect=5.0, read=15.0, write=15.0, pool=5.0)
+log = logging.getLogger(__name__)
+
+# The function has 25 seconds, so we always hear its answer
+SEND_TIMEOUT = httpx.Timeout(connect=5.0, read=30.0, write=15.0, pool=5.0)
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_PER_POLL = 20
+UNREAD_FOR = timedelta(days=2)    # the live app never touches unread mail that is older
+OPENED_FOR = timedelta(hours=1)   # an allowed sender gets an answer also if somebody opened the mail in Gmail first
 _ADDRESS = re.compile(r"[\w.+-]+@[\w.-]+")
 
 # Tests swap these to answer without a real mail server.
@@ -33,7 +38,11 @@ _transport: httpx.BaseTransport | None = None
 
 
 class MailError(Exception):
-    """A safe error. It never holds an address or the password."""
+    """A safe error. It never holds an address or the password. temporary: the mail was not sent, and it can work a few minutes later."""
+
+    def __init__(self, text: str, *, temporary: bool = False):
+        super().__init__(text)
+        self.temporary = temporary
 
 
 @dataclass
@@ -69,6 +78,11 @@ _ROBOT_NAME = re.compile(r"(?:.*[._+-])?(?:no[._-]?reply|do[._-]?not[._-]?reply|
                          r"|notifications?|notify|marketing|promo(?:tions?)?|updates?|alerts?)(?:[._+-].*)?")
 _BULK_HEADERS = ("List-Id", "List-Unsubscribe", "List-Unsubscribe-Post", "Feedback-ID", "X-Autoreply", "X-Autorespond",
                  "X-Campaign", "X-CampaignID", "X-SG-EID", "X-Mailgun-Sid", "X-SES-Outgoing")
+
+
+# A sign-up or login code that an app sends. Nobody wrote it
+_CODE_MAIL = re.compile(r"(?:your )?(?:[\w-]+ ){0,2}?(?:verification|security|log-?in|sign-?in|sign-?up|reset|one-time|authentication) code"
+                        r"(?: is)?:?\s*\d{4,8}\b", re.IGNORECASE)
 
 
 def _is_automatic(msg, sender: str) -> bool:
@@ -198,10 +212,15 @@ def _is_logo(part) -> bool:
     return part.get_content_maintype() == "image" and (part.get_content_disposition() == "inline" or bool(part.get("Content-ID")))
 
 
+def _sender(msg) -> tuple[str, str]:
+    """The name and the lower case address in From. The address is "" if it can't be read."""
+    name, address = parseaddr(str(msg.get("From", "")))
+    return name, address.strip().lower() if "@" in address else ""
+
+
 def parse(raw: bytes) -> Mail:
     msg = message_from_bytes(raw, policy=policy.default)
-    name, address = parseaddr(str(msg.get("From", "")))
-    sender = address.strip().lower() if "@" in address else ""
+    name, sender = _sender(msg)
     message_id = str(msg.get("Message-ID", "")).strip() or "sha256:" + hashlib.sha256(raw).hexdigest()
     mail = Mail(message_id=message_id[:300], sender=sender, sender_name=name.strip()[:100],
                 subject=" ".join(str(msg.get("Subject", "")).split())[:200], text=_body_text(msg))
@@ -218,6 +237,8 @@ def parse(raw: bytes) -> Mail:
             mail.too_big = True
             continue
         mail.pdfs.append((file_name or "proposal.pdf", data))
+    if not mail.pdfs and _CODE_MAIL.match(mail.text):
+        mail.automatic = True
     return mail
 
 
@@ -229,30 +250,25 @@ def allowed_senders() -> set[str]:
     return {address.strip().lower() for address in settings().email_allowed_senders.split(",")} - {""}
 
 
-def _allowed_first(box: imaplib.IMAP4, uids: list[bytes], since: datetime | None) -> list[bytes]:
-    """Mail from the allowed senders goes first. In a full mailbox it would wait behind all the old unread mail."""
-    first: set[bytes] = set()
-    for address in sorted(allowed_senders()):
-        if _ADDRESS.fullmatch(address):
-            _, found = box.uid("search", None, *_search(since, address))
-            first.update((found[0] or b"").split())
-    return [uid for uid in uids if uid in first] + [uid for uid in uids if uid not in first]
+def _known_senders() -> list[str]:
+    return sorted(address for address in allowed_senders() if _ADDRESS.fullmatch(address))
 
 
-def _search(since: datetime | None, sender: str | None) -> list[str]:
-    words = [] if since else ["UNSEEN"]  # with a start time, a mail that somebody opened in Gmail still counts
-    if since:  # Gmail only knows days here, and maybe in another time zone. _arrived_after checks the exact time
-        day = since - timedelta(days=1)
-        words += ["SINCE", f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}"]
-    if sender:
-        if not _ADDRESS.fullmatch(sender):
+def _from_any(addresses: list[str]) -> list[str]:
+    """The search words for mail from one of these addresses. IMAP wants: OR FROM a OR FROM b FROM c."""
+    words = []
+    for left, address in zip(range(len(addresses) - 1, -1, -1), addresses):
+        if not _ADDRESS.fullmatch(address):
             raise MailError("the sender is not an email address")
-        words += ["FROM", f'"{sender}"']
+        words += (["OR"] if left else []) + ["FROM", f'"{address}"']
     return words
 
 
-def _arrived_after(box: imaplib.IMAP4, uids: list[bytes], since: datetime) -> list[bytes]:
-    """Only the mails that arrived at `since` or later. It asks for the times, not for the mails."""
+def _arrived_since(box: imaplib.IMAP4, start: datetime, *words: str) -> list[bytes]:
+    """The mails in the open folder that arrived at `start` or later, and fit the search words. It does not open them."""
+    day = start - timedelta(days=1)  # Gmail only knows days here, and maybe in another time zone. The exact time is checked below
+    _, found = box.uid("search", None, "SINCE", f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}", *words)
+    uids = (found[0] or b"").split()
     if not uids:
         return []
     _, parts = box.uid("fetch", b",".join(uids), "(INTERNALDATE)")
@@ -260,14 +276,65 @@ def _arrived_after(box: imaplib.IMAP4, uids: list[bytes], since: datetime) -> li
     for part in parts:
         line = part[0] if isinstance(part, tuple) else part
         number, arrived = re.search(rb"UID (\d+)", line or b""), imaplib.Internaldate2tuple(line or b"")
-        if number and arrived and time.mktime(arrived) >= int(since.timestamp()):
+        if number and arrived and time.mktime(arrived) >= int(start.timestamp()):
             keep.add(number[1])
     return [uid for uid in uids if uid in keep]
 
 
-def fetch_new(since: datetime | None = None, sender: str | None = None, skip: set[bytes] | None = None) -> list[tuple[bytes, bytes]]:
-    """Unread mail in the inbox, oldest first, as (uid, raw mail). It does not mark them as read.
+def _raw(parts: list) -> bytes | None:
+    return next((p[1] for p in parts if isinstance(p, tuple)), None)
 
+
+def _gmail_knows_sender(head, sender: str) -> bool:
+    """DMARC passed for the address in From. Text in quotes or brackets can come from the sender, so it does not count."""
+    checks = re.sub(r'"[^"]*"|\([^()]*\)', "", str(head.get("Authentication-Results", "")).lower()).split(";")
+    domain = re.escape(sender.partition("@")[2])
+    return any(re.match(rf"\s*dmarc=pass\s(?:.*\s)?header\.from={domain}\s*$", check, re.DOTALL) for check in checks)
+
+
+def _rescue_from_spam(box: imaplib.IMAP4, start: datetime) -> None:
+    """Gmail sometimes puts a real proposal in Spam, where nobody sees it. Mail from EMAIL_ALLOWED_SENDERS goes back to the
+    inbox. With an empty list nothing is moved, and other mail in Spam is never opened."""
+    known = _known_senders()
+    if not known:
+        return
+    _, folders = box.list()  # the folder has another name in other languages, but always the mark \Junk
+    names = [re.search(rb'"([^"]+)"\s*$', line) for line in folders if isinstance(line, bytes) and b"\\Junk" in line]
+    if not names or not names[0] or box.select(f'"{names[0][1].decode()}"')[0] != "OK":
+        return
+    for uid in _arrived_since(box, start, *_from_any(known)):
+        _, parts = box.uid("fetch", uid, "(BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS)])")
+        head = message_from_bytes(_raw(parts) or b"", policy=policy.default)
+        sender = _sender(head)[1]
+        if sender in known and _gmail_knows_sender(head, sender):
+            box.uid("MOVE", uid, "INBOX")
+            log.warning("email: moved one from Spam to the inbox")
+
+
+def _live_mail(box: imaplib.IMAP4, sender: str | None) -> list[bytes]:
+    """The allowed senders first, so they never wait behind other mail. Then the other unread mail."""
+    now = datetime.now(timezone.utc)
+    if sender:
+        box.select("INBOX")
+        return _arrived_since(box, now - UNREAD_FOR, "UNSEEN", *_from_any([sender]))
+    try:
+        _rescue_from_spam(box, now - UNREAD_FOR)
+    except imaplib.IMAP4.error as error:  # for example Spam is hidden for IMAP. The inbox still works
+        log.warning("email: could not look in Spam (%s)", type(error).__name__)
+    box.select("INBOX")
+    known, first = _known_senders(), set()
+    if known:
+        first.update(_arrived_since(box, now - UNREAD_FOR, "UNSEEN", *_from_any(known)))
+        first.update(_arrived_since(box, now - OPENED_FOR, *_from_any(known)))
+    others = [uid for uid in _arrived_since(box, now - UNREAD_FOR, "UNSEEN") if uid not in first]
+    return sorted(first, key=int) + others
+
+
+def fetch_new(since: datetime | None = None, sender: str | None = None, skip: set[bytes] | None = None) -> list[tuple[bytes, bytes]]:
+    """New mail in the inbox, oldest first, as (uid, raw mail). It does not mark them as read.
+
+    With no `since`, for the live app: unread mail of the last 2 days, and mail from EMAIL_ALLOWED_SENDERS of the last hour
+    also if somebody opened it. Older mail is left alone, so an old mailbox never floods the bot.
     since: mail that arrived then or later, also if it was opened already. sender: only mail from this address.
     skip: the uids we handled before. Other mails are never opened.
     """
@@ -276,17 +343,14 @@ def fetch_new(since: datetime | None = None, sender: str | None = None, skip: se
         box = _imap(s.email_imap_host, ssl_context=ssl.create_default_context())
         try:
             box.login(s.email_address, s.email_password)
-            box.select("INBOX")
-            _, found = box.uid("search", None, *_search(since, sender))
-            uids = [uid for uid in (found[0] or b"").split() if uid not in (skip or ())]
             if since:
-                uids = _arrived_after(box, uids, since)
-            if not sender:
-                uids = _allowed_first(box, uids, since)
+                box.select("INBOX")
+                uids = _arrived_since(box, since, *_from_any([sender] if sender else []))
+            else:
+                uids = _live_mail(box, sender)
             mails = []
-            for uid in uids[:MAX_PER_POLL]:
-                _, parts = box.uid("fetch", uid, "(BODY.PEEK[])")
-                raw = next((p[1] for p in parts if isinstance(p, tuple)), None)
+            for uid in [uid for uid in uids if uid not in (skip or ())][:MAX_PER_POLL]:
+                raw = _raw(box.uid("fetch", uid, "(BODY.PEEK[])")[1])
                 if raw:
                     mails.append((uid, raw))
             return mails
@@ -315,53 +379,52 @@ def mark_read(uids: list[bytes]) -> None:
 def send(to: str, subject: str, text: str, in_reply_to: str | None = None) -> str:
     """Send one plain text mail from the proposals address. Returns its Message-ID.
 
-    Brevo when BREVO_API_KEY is set (Render blocks mail ports). Otherwise SMTP, for your own computer.
+    Gmail always sends it. Your computer asks Gmail itself. Render blocks the mail ports, so the live app goes through our
+    Supabase function.
     """
-    if in_reply_to and not subject.lower().startswith("re:"):
-        subject = f"Re: {subject}"
-    if settings().brevo_api_key:
-        return _send_brevo(to, subject, text, in_reply_to)
-    return _send_smtp(to, subject, text, in_reply_to)
-
-
-def _send_brevo(to: str, subject: str, text: str, in_reply_to: str | None) -> str:
     s = settings()
-    payload: dict = {
-        "sender": {"email": s.email_address, "name": s.email_sender_name},
-        "to": [{"email": to}],
-        "replyTo": {"email": s.email_address},  # so the organizer's answer comes back to the mailbox we read
-        "subject": subject,
-        "textContent": text,
-        "headers": {"Auto-Submitted": "auto-replied"},
-    }
-    if in_reply_to:  # keeps the reply in the organizer's mail thread
-        payload["headers"].update({"In-Reply-To": in_reply_to, "References": in_reply_to})
-    try:
-        with httpx.Client(timeout=BREVO_TIMEOUT, transport=_transport) as client:
-            response = client.post(BREVO_URL, json=payload, headers={"api-key": s.brevo_api_key, "accept": "application/json"})
-    except httpx.HTTPError as error:
-        raise MailError(f"send failed ({type(error).__name__})") from None
-    if response.status_code not in (200, 201, 202):
-        raise MailError(f"send failed ({response.status_code})")
-    return str(response.json().get("messageId") or "")
-
-
-def _send_smtp(to: str, subject: str, text: str, in_reply_to: str | None) -> str:
-    s = settings()
-    msg = EmailMessage()
-    msg["From"] = s.email_address
+    msg = EmailMessage(policy=policy.SMTP.clone(cte_type="7bit"))
+    msg["From"] = formataddr((s.email_sender_name, s.email_address))
     msg["To"] = to
-    msg["Subject"] = subject
-    msg["Auto-Submitted"] = "auto-replied"  # other robots should not answer it
+    msg["Subject"] = f"Re: {subject}" if in_reply_to and not subject.lower().startswith("re:") else subject
+    msg["Date"] = formatdate()
     msg["Message-ID"] = make_msgid(domain=s.email_address.split("@")[-1])
-    if in_reply_to:
+    msg["Auto-Submitted"] = "auto-replied"  # other robots should not answer it
+    if in_reply_to:  # keeps the reply in the organizer's mail thread
         msg["In-Reply-To"] = in_reply_to
         msg["References"] = in_reply_to
     msg.set_content(text)
+    if s.environment == "production":
+        _send_with_function(msg, to)
+    else:
+        _send_smtp(msg)
+    return str(msg["Message-ID"])
+
+
+def _send_with_function(msg: EmailMessage, to: str) -> None:
+    """supabase/functions/send-mail gives the mail to Gmail. It saves nothing."""
+    s = settings()
+    order = {"user": s.email_address, "password": s.email_password, "to": to, "mail": msg.as_string()}
     try:
-        with _smtp(s.email_smtp_host, s.email_smtp_port, context=ssl.create_default_context()) as server:
+        with httpx.Client(timeout=SEND_TIMEOUT, transport=_transport) as client:
+            response = client.post(f"{s.supabase_url.rstrip('/')}/functions/v1/send-mail", json=order, headers={"apikey": s.supabase_secret_key})
+    except httpx.HTTPError as error:  # after a lost answer the mail may be sent, so only a failed connection is tried again
+        raise MailError(f"send failed ({type(error).__name__})",
+                        temporary=isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout))) from None
+    if response.status_code == 200:
+        return
+    try:
+        reason = f"{response.status_code}, {response.json()['error']}"  # for example "login 535". Our function never puts an address in it
+    except (ValueError, KeyError, TypeError):
+        reason = f"{response.status_code}"  # for example 404: the function is not live
+    raise MailError(f"send failed ({reason})", temporary=response.status_code in (429, 503))
+
+
+def _send_smtp(msg: EmailMessage) -> None:
+    s = settings()
+    try:
+        with _smtp(s.email_smtp_host, s.email_smtp_port, context=ssl.create_default_context(), timeout=20) as server:
             server.login(s.email_address, s.email_password)
             server.send_message(msg)
     except (smtplib.SMTPException, OSError) as error:
         raise MailError(f"send failed ({type(error).__name__})") from None
-    return str(msg["Message-ID"])

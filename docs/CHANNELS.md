@@ -14,7 +14,9 @@ Organizers can send a proposal by Telegram, Facebook Messenger or email. All thr
 5. **Email has no buttons.** After the AI read, `bot/after_read.py` goes to `channels/after_read.py`, then `channels/conversation.py`:
    - It asks for name, organization and phone, in one message.
    - It asks for the missing details as a numbered list. The answers are read by the same code as Telegram (`bot/parse_answers.py`).
-   - It shows the summary. **YES** sends it to Grab with the database function `confirm_channel_draft`. **NO** cancels it.
+   - It shows the summary. **YES** sends it to Grab with the database function `confirm_channel_draft`. **NO** cancels it, also before all details are there.
+   - A new PDF while a proposal is open gets the open question again. Maybe they never saw it.
+   - **ACCEPT** accepts our offer, if it is the only open one. An answer to "Ask for info" goes to the request. Both get a reply (D-84). A counter in words goes to staff.
    - A reply also holds our older mail, a signature and sometimes a logo. `services/mailbox.py` takes only the new text. The answer belongs to the open proposal of that **email address**. The reply keeps the subject, so it stays in the same mail thread.
 6. Staff decisions, offers, questions, reminders and portal chat replies go out on the same channel, through `channels/outbox.py`.
 7. After a request is sent, the bot says one time that staff will get back to them. Then every new message goes to staff in the portal chat, and the bot is silent (D-76). A plain thank you does not wait for a reply (D-75). On Messenger, the menu and "I want to send a PDF" still work.
@@ -31,10 +33,11 @@ Every reply is saved in `messages` first, then sent (rule 6).
 | `db/migrations/004_channels.sql` | New columns and the `channel_updates` table. Applied on the live database on 28 December 2026 |
 | `db/migrations/005_messenger_buttons.sql` | `channel_name`, and the offer functions also take a Messenger organizer. Applied on the live database on 28 December 2026 |
 | `backend/app/services/messenger.py` | Checks Meta's signature, sends a text or buttons, gets the name, downloads a file (Meta hosts only) |
-| `backend/app/services/mailbox.py` | Reads new mail (IMAP), reads the PDF, sends a reply with Brevo (or SMTP on your computer) |
+| `backend/app/services/mailbox.py` | Reads new mail (IMAP), reads the PDF, gives our reply to Gmail |
+| `supabase/functions/send-mail/` | Gives our reply to Gmail for the live app, because Render blocks the mail ports |
 | `backend/app/channels/` | The shared intake step, the two flows, the outbox, the after-read texts |
 | `backend/app/api/v1/channels.py` | The webhook and the email poll routes |
-| `backend/tests/test_channels.py`, `test_messenger_buttons.py`, `test_email_replies.py` | Tests with fake payloads |
+| `backend/tests/test_channels.py`, `test_messenger_buttons.py`, `test_email_replies.py`, `test_email_auto_reply.py` | Tests with fake payloads |
 
 ## Your setup steps (you do these yourself)
 Use made-up proposals only. The page and the mailbox must not say they are Grab: this is a student project, not an official Grab product.
@@ -62,37 +65,50 @@ The tunnel address changes each time you start ngrok. Then change the callback U
 1. Make a new Gmail account only for proposals.
 2. Turn on 2-Step Verification, then make an **App password**. Never use the normal password.
 3. Put the address in `EMAIL_ADDRESS` and the app password in `EMAIL_PASSWORD`. If Gmail shows an IMAP setting, turn it on.
-4. Run `cd backend && .venv/bin/python -m scripts.poll_email --from YOUR-OTHER-ADDRESS`. It reads only mail from that address, from 2 minutes ago on. It does not matter if you opened the mail in Gmail already. Older mails are not opened and stay unread. Without `--from` it answers everyone who writes from then on. Use `--all` only for a mailbox that is just for proposals.
+4. Run `cd backend && .venv/bin/python -m scripts.poll_email --from YOUR-OTHER-ADDRESS`. It reads only mail from that address, from 2 minutes ago on. It does not matter if you opened the mail in Gmail already. Older mails are not opened and stay unread. Without `--from` it answers everyone who writes from then on. Use `--all` (unread mail of the last 2 days) only for a mailbox that is just for proposals.
 5. From another address, send a mail with a made-up PDF. The reply comes in the same mail thread within a minute.
 
-### D. Brevo, for sending the replies
-Render blocks the mail ports, so the backend sends replies with Brevo's web API. Gmail still receives the mail, and the backend reads it with IMAP. **Organizers do not need Brevo.** They only send a normal email to your Gmail address.
-1. Make a free Brevo account.
-2. In Senders, add your proposals Gmail address and verify it with the code Brevo sends there.
-3. In SMTP & API > API keys, make a key. Put it in `BREVO_API_KEY`.
-4. The reply comes from the Gmail address, and Reply-To is the same address, so the organizer's answer comes back to the mailbox we read. It stays in the same mail thread.
-5. With `BREVO_API_KEY` empty, the backend uses Gmail SMTP. That works on your computer only.
+### D. Sending the replies
+**Gmail sends every reply itself**, from the proposals address. So you also find them in its Sent folder. There is no other mail service (D-83).
+- **On your computer** the backend asks Gmail itself. There is nothing to set up.
+- **On Render** the mail ports are blocked. So with `ENVIRONMENT=production` the backend gives the mail to a small function in our Supabase project, `supabase/functions/send-mail`, and that gives it to Gmail. It has no settings: the login comes with each mail, and only our Supabase secret key opens it. It saves nothing.
 
-If the chat says a reply is sent but nobody gets it, look in Brevo at Transactional > Logs. Brevo says yes to a mail first and can refuse it later, for example with "Your sending platform is currently disabled". Then ask Brevo support to turn on sending for the account.
+To put the function live, or a change in it: `npx supabase login`, then `npx supabase functions deploy send-mail`, and choose the live project. Nothing does this by itself. Keep `verify_jwt = false` in `supabase/config.toml`: the function checks the key itself.
 
-Gmail may show "via brevo" next to the sender. That is normal for a free sender address.
+A free Gmail account sends at most 500 mails a day.
 
-The poll does not answer auto-replies or mailing lists, and it does not answer mail where Gmail says the sender may be fake.
+**The chat says "Not sent"?** Look for `channel send failed` in the Render logs:
+
+| It says | What to do |
+|---|---|
+| `404` | The function is not live. Deploy it |
+| `401, wrong key` | `SUPABASE_SECRET_KEY` in Render is not a key of this Supabase project |
+| `502, login 535` | Gmail refused the login. Make a new app password and put it in `EMAIL_PASSWORD` |
+| `502, mail 550` | Gmail's limit for today, or Gmail refused this text |
+| `503` | A short problem. The same mail goes out again after 2 minutes, at most 3 times |
+
+The poll does not answer auto-replies or mailing lists, and it does not answer mail where Gmail says the sender may be fake. One address gets at most 30 replies in 24 hours, so a robot can't keep us busy. After that its mail goes to staff.
 
 ### E. The live app
 1. Run `003_fact_check.sql`, `004_channels.sql` and `005_messenger_buttons.sql` before the new backend goes online. `004` and `005` need the ones before them.
-2. Put the Messenger, email and Brevo keys in Render. An empty key keeps that channel off.
+2. Put the function live (part D). Then put the Messenger and email keys in Render. An empty key keeps that channel off.
 3. In the Meta app, the callback URL is `https://api.event-partner.workers.dev/api/v1/webhooks/messenger`.
 4. For email, also run the second timer in `db/migrations/cron.sql.example`.
 
-**The live poll answers every unread mail in the mailbox**, or only mail from `EMAIL_ALLOWED_SENDERS` if it is set (for example `a@example.com,b@example.com`). Other mail is marked as read, with no reply and nothing saved. Use a new Gmail account that is only for proposals, never your own. Mark old mails as read before you turn it on.
+**The live poll answers every unread mail of the last 2 days**, or only mail from `EMAIL_ALLOWED_SENDERS` if it is set (for example `a@example.com,b@example.com`). Other new mail is marked as read, with no reply and nothing saved. Older mail is never opened. Use a new Gmail account that is only for proposals, never your own.
+
+With `EMAIL_ALLOWED_SENDERS` set, these senders also get an answer when (D-82):
+- somebody opened the mail in Gmail first, up to 1 hour after it came
+- Gmail put the mail in Spam. The bot moves it to the inbox, but only if Gmail says the sender is real (DMARC)
+
+**No answer to an email?** Stop `scripts/poll_email.py` on every computer first: it reads the same mailbox and saves in the database of that computer. Then look for `email:` in the Render logs. Each mail has one line with what happened, for example `email: reading`, `email: skipped` (a robot or a login code) or `email: not_trusted`.
 
 ## Phases
 | Phase | What | When |
 |---|---|---|
 | 1 (done) | Intake, plain text replies, no duplicates, staff chat replies go back | Done |
 | 2 (done) | Contact and missing details, summary, YES or NO, decisions sent back on the same channel | Done |
-| 3 | Instagram DMs (they use the same Meta webhook as Messenger, so it is a small step). Email only: "accept", a counter or an answer to "Ask for info" is a chat message to staff. On Messenger these are buttons now | Only if the Telegram path works first. Feature freeze is Wed 6 Jan |
+| 3 | Instagram DMs (they use the same Meta webhook as Messenger, so it is a small step). Email only: a counter is a chat message to staff. On Messenger it is a button | Only if the Telegram path works first. Feature freeze is Wed 6 Jan |
 | 4 | Meta App Review for the public, Gmail push instead of polling, deploy behind the Cloudflare address | After 9 Jan |
 
 ## Owners

@@ -94,7 +94,8 @@ def send_message(data: dict) -> None:
             if not organizer:
                 return
             offer = message["sender"] == "bot" and message["offer_id"]
-            outbox.deliver(organizer, message["body"], buttons.offer_keyboard(message["offer_id"]) if offer else None, message["id"])
+            outbox.deliver(organizer, message["body"], buttons.offer_keyboard(message["offer_id"]) if offer else None, message["id"],
+                           is_offer=bool(offer))
             supabase.set_delivery(message["id"], "sent")
         else:
             if message["sender"] == "bot" and message["offer_id"]:

@@ -42,6 +42,8 @@ event-partner/
 │
 ├── cloudflare/             the front door of the backend, with its settings    FS1
 │
+├── supabase/               the function that gives our emails to Gmail          FS3
+│
 ├── db/
 │   ├── migrations/         001_init, 002_ai_rules, 003 ...            FS1
 │   └── tests/              runs the whole flow, no real database     FS1

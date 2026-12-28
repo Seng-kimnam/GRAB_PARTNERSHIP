@@ -4,6 +4,7 @@ import logging
 from uuid import uuid4
 
 from app.bot import faq_flow, messages, store
+from app.channels import conversation
 from app.channels.outbox import say
 from app.services import limits, storage
 
@@ -21,8 +22,9 @@ def take_pdf(organizer_id: str, file_name: str, data: bytes) -> str:
         say(organizer_id, messages.NOT_PDF)
         return "not_pdf"
 
-    if store.get_open_draft(organizer_id):
-        say(organizer_id, messages.CHANNEL_FINISH_FIRST)
+    draft = store.get_open_draft(organizer_id)
+    if draft:  # one proposal at a time. Our question goes along again, maybe they never saw it
+        conversation.next_step(organizer_id, draft, lead=messages.CHANNEL_FINISH_FIRST)
         return "draft_open"
 
     sha256 = hashlib.sha256(data).hexdigest()

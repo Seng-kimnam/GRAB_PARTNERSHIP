@@ -8,7 +8,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from app.bot import draft_flow, messages, parse_answers, store
+from app.bot import after_read, draft_flow, handlers, messages, offer_flow, parse_answers, store
 from app.channels.outbox import say
 from app.services import limits, supabase
 
@@ -50,6 +50,24 @@ def is_yes(text: str) -> bool:
     return "?" not in text and bool(_CLEAR_YES.fullmatch(_plain(text)))
 
 
+# "accept" must be in it. A plain "yes" can be the answer to another question from staff, and an accepted offer is final
+_ACCEPT = re.compile(
+    r"(?:yes )?(?:(?:we|i) (?:would like to |want to |will |are happy to |am happy to )?)?accept(?:ed)?"
+    r"(?: (?:it|this|the offer|your offer|this offer))?(?: (?:thank you|thanks)(?: (?:so|very) much)?)?"
+)
+
+
+def accepts_offer(text: str) -> bool:
+    return "?" not in text and bool(_ACCEPT.fullmatch(_plain(text)))
+
+
+def _only_open_offer(organizer_id: str) -> dict[str, Any] | None:
+    """With two open offers we can't know which one they mean, so staff read it."""
+    offers = [store.get_open_offer_for_request(r["id"]) for r in store.list_requests_for_organizer(organizer_id) if r["status"] == "offered"]
+    offers = [o for o in offers if o]
+    return offers[0] if len(offers) == 1 else None
+
+
 def with_staff(organizer_id: str) -> bool:
     """They sent a request, and no other proposal is open. From here staff talk with them, and the bot is silent (D-76)."""
     return store.has_proposals(organizer_id) and not store.get_open_draft(organizer_id)
@@ -60,6 +78,23 @@ def save_for_staff(organizer_id: str, body: str, text: str) -> None:
     thanks = is_thanks(text) and "[file]" not in body and not any(
         r["status"] in WAITS_FOR_THEM for r in store.list_requests_for_organizer(organizer_id))
     store.save_message(organizer_id=organizer_id, sender="organizer", body=body, needs_reply=not thanks)
+
+
+def _on_answer(organizer_id: str, body: str, text: str, conversation: dict[str, Any]) -> None:
+    """The answer to "Ask for info". Without this step the request stays "Waiting for info" and closes after some days."""
+    info_id = ((conversation.get("data") or {}).get("answer") or {}).get("info_id")
+    if isinstance(info_id, int) and parse_answers.has_meaningful_text(text) and not is_thanks(text):
+        try:
+            supabase.answer_info(info_id, organizer_id, body)
+        except supabase.RuleError as error:
+            if str(error) not in ("already_changed", "not_found"):
+                raise
+        else:
+            store.update_conversation(organizer_id, step="menu", remove_keys=("answer",))
+            say(organizer_id, messages.ANSWER_RECEIVED)
+            return
+        store.update_conversation(organizer_id, step="menu", remove_keys=("answer",))   # no longer needed
+    save_for_staff(organizer_id, body, text)
 
 
 def _word(text: str) -> str:
@@ -92,17 +127,19 @@ def _quiet(conversation: dict[str, Any]) -> bool:
     return (until if until.tzinfo else until.replace(tzinfo=timezone.utc)) > datetime.now(timezone.utc)
 
 
-def _show_summary(organizer_id: str, draft: dict[str, Any]) -> None:
+def _show_summary(organizer_id: str, draft: dict[str, Any], *, lead: str = "") -> None:
     store.update_conversation(organizer_id, step="ch_confirm", remove_keys=("last_missing",))
-    say(organizer_id, f"{draft_flow.format_summary(draft['fields'])}\n\n{messages.CHANNEL_CONFIRM}")
+    text = f"{draft_flow.format_summary(draft['fields'])}\n\n{messages.CHANNEL_CONFIRM}"
+    say(organizer_id, f"{lead}\n\n{text}" if lead else text)
 
 
 def next_step(organizer_id: str, draft: dict[str, Any], *, lead: str = "") -> None:
-    """Ask for what is still missing, or show the summary."""
+    """Ask for what is still missing, or show the summary. `lead` goes above it."""
     missing_contact = _missing_contact(_organizer(organizer_id))
     if missing_contact:
         store.update_conversation(organizer_id, step="ch_contact")
-        say(organizer_id, messages.CONTACT if len(missing_contact) == 3 else _still_missing_contact(missing_contact, None, None))
+        text = messages.CONTACT if len(missing_contact) == 3 else _still_missing_contact(missing_contact, None, None)
+        say(organizer_id, f"{lead}\n\n{text}" if lead else text)
         return
     draft, missing, had_past_date = draft_flow.sync_draft_missing(draft)
     if missing:
@@ -110,7 +147,7 @@ def next_step(organizer_id: str, draft: dict[str, Any], *, lead: str = "") -> No
         text = draft_flow.format_initial_missing(missing, draft["fields"].get("packages") or [], had_past_date=had_past_date)
         say(organizer_id, f"{lead}\n\n{text}" if lead else text)
         return
-    _show_summary(organizer_id, draft)
+    _show_summary(organizer_id, draft, lead=lead)
 
 
 def start(organizer_id: str, file_row: dict[str, Any]) -> None:
@@ -176,13 +213,17 @@ def _on_details(organizer_id: str, text: str, draft: dict[str, Any], conversatio
     _show_summary(organizer_id, draft)
 
 
+def _cancel(organizer_id: str, draft: dict[str, Any]) -> None:
+    store.drop_draft(draft["id"])
+    store.set_step(organizer_id, "menu")
+    say(organizer_id, messages.CHANNEL_CANCELLED)
+
+
 def _on_confirm(organizer_id: str, text: str, draft: dict[str, Any]) -> None:
     text = _without_name(text, _organizer(organizer_id))
     word = _word(text)
     if word in NO:
-        store.drop_draft(draft["id"])
-        store.set_step(organizer_id, "menu")
-        say(organizer_id, messages.CHANNEL_CANCELLED)
+        _cancel(organizer_id, draft)
         return
     if word not in YES and not is_yes(text):
         say(organizer_id, messages.CHANNEL_YES_OR_NO)
@@ -213,17 +254,32 @@ def handle_text(organizer_id: str, text: str, *, answer: str | None = None) -> N
     text = text.strip()
     body = text[:4000] or "[message]"
 
-    if step == "answer":
-        store.save_message(organizer_id=organizer_id, sender="organizer", body=body, needs_reply=True)
-        return
-    if _quiet(conversation) or (step == "menu" and with_staff(organizer_id)):
-        save_for_staff(organizer_id, body, text if answer is None else answer)
-        return
-    store.save_message(organizer_id=organizer_id, sender="organizer", body=body)
     text = text if answer is None else answer
+    word = _word(_without_name(text, _organizer(organizer_id)))
+    offer = _only_open_offer(organizer_id) if accepts_offer(word) else None
+    if offer:
+        store.save_message(organizer_id=organizer_id, sender="organizer", body=body)
+        offer_flow.handle_accept(offer["id"], organizer_id, None, None, conversation, handlers._send_reply_id)
+        return
+
+    if step == "answer":
+        _on_answer(organizer_id, body, text, conversation)
+        return
+    quiet = _quiet(conversation)   # staff wrote to them in the last 24 hours
+    if step == "menu" and (quiet or with_staff(organizer_id)):
+        save_for_staff(organizer_id, body, text)
+        return
+    # An open proposal goes on while staff talk with them too. Then staff also see every message
+    store.save_message(organizer_id=organizer_id, sender="organizer", body=body, needs_reply=quiet)
+    if quiet and step == "ch_confirm" and word not in YES | NO and not is_yes(word):
+        return   # not for the bot
 
     if step == "reading":
-        say(organizer_id, messages.STILL_READING)
+        file_id = (conversation.get("data") or {}).get("reading_file_id")
+        if not (file_id and after_read.recover_stuck_reading(organizer_id, file_id)):
+            say(organizer_id, messages.STILL_READING)
+    elif step in ("ch_contact", "ch_details") and draft and word in NO:
+        _cancel(organizer_id, draft)
     elif step == "ch_contact":
         _on_contact(organizer_id, text, draft)
     elif step == "ch_details" and draft:

@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     # Cloudflare adds this to every request (D-63). Empty turns the check off, for your own computer
     origin_secret: str = ""
     frontend_url: str = "http://localhost:3000"
-    # "production" hides /docs, /redoc and /openapi.json
+    # "production" hides /docs, /redoc and /openapi.json, and sends mail through our Supabase function (D-83)
     environment: str = "development"
 
     # LIMIT: how many messages and button taps one organizer can send the bot in a minute.
@@ -51,8 +51,6 @@ class Settings(BaseSettings):
     email_imap_host: str = "imap.gmail.com"
     email_smtp_host: str = "smtp.gmail.com"
     email_smtp_port: int = 465
-    # Replies go through Brevo's web API, because Render blocks mail ports. Empty uses SMTP, only on your computer
-    brevo_api_key: str = ""
     email_sender_name: str = "Event Partner"
 
 

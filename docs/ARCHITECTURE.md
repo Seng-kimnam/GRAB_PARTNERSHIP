@@ -29,6 +29,7 @@ The portal uses Supabase only to sign in. All data goes through FastAPI, and sec
 | Database | Supabase PostgreSQL | Data, rules for each step, job queue |
 | Sign-in | Supabase Auth | Staff and admins only |
 | Files | Cloudflare R2, one private bucket | PDFs |
+| Email | Gmail | Reads proposals and sends our replies. Render blocks the mail ports, so a small function in Supabase gives each reply to Gmail |
 | Schedule | pg_cron | Jobs, reminders, closing rules |
 | Reading AI | Gemini 3.5 Flash-Lite | PDF read, picking the web results that match |
 | Advice AI | Jev 1.16 through OpenRouter, LangGraph | Advice for staff |

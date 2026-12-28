@@ -3,6 +3,7 @@ import datetime
 import json
 from pathlib import Path
 
+import httpx2
 import pytest
 
 from app.ai import read_proposal
@@ -148,3 +149,24 @@ def test_retry_after_draft_write_preserves_edits(db, ai, monkeypatch):
     read_proposal.read_proposal("f1")
     assert len(drafts) == 1 and drafts[0]["fields"]["name"] == "Edited"
     assert len(ai.pdfs) == 1 and ai.told == ["f1"]
+
+
+@pytest.mark.parametrize("codes, calls", [([503, 503, 200], 3), ([503] * 9, 4), ([429, 200], 1)])
+def test_gemini_is_asked_again_when_it_is_busy(monkeypatch, codes, calls):
+    """The real library with fake answers. 429 is the free limit, so asking again at once does not help."""
+    asked = []
+
+    def answer(self, request):
+        code = codes[len(asked)]
+        asked.append(code)
+        body = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]} if code == 200 else {"error": {"code": code, "status": "X", "message": "x"}}
+        return httpx2.Response(code, json=body, request=request)
+    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", answer)   # google-genai sends with httpx2
+    monkeypatch.setattr(read_proposal, "settings", lambda: type("S", (), {"gemini_api_key": "test"})())
+    monkeypatch.setattr(read_proposal, "BUSY", read_proposal.BUSY.model_copy(update={"initial_delay": 0.01, "max_delay": 0.01, "jitter": 0.01}))
+    if 200 in codes and calls > 1:
+        assert read_proposal.ask_gemini(b"%PDF") == "{}"
+    else:
+        with pytest.raises(read_proposal.errors.APIError):
+            read_proposal.ask_gemini(b"%PDF")
+    assert len(asked) == calls

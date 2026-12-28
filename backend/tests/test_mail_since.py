@@ -62,10 +62,6 @@ def test_only_one_sender(box):
         mailbox.fetch_new(NOW, 'me@example.com" ALL "')
 
 
-def test_without_a_start_it_reads_every_unread_mail(box):
-    assert len(mailbox.fetch_new()) == 4 and box.searched == [("UNSEEN",)]
-
-
 def test_the_script_starts_2_minutes_ago_unless_you_ask_for_all():
     ago = datetime.now().astimezone() - poll_email.start_time(poll_email.options([]))
     assert abs(ago - timedelta(minutes=2)) < timedelta(seconds=5)
@@ -76,24 +72,8 @@ def test_the_script_starts_2_minutes_ago_unless_you_ask_for_all():
 def test_a_mail_is_handled_once_also_if_it_was_opened_in_gmail(box, monkeypatch):
     from app.channels import email_flow
     got = []
-    monkeypatch.setattr(mailbox, "parse", lambda raw: raw)
-    monkeypatch.setattr(email_flow, "handle", got.append)
+    monkeypatch.setattr(mailbox, "parse", lambda raw: mailbox.Mail(raw.decode(), "", "", ""))
+    monkeypatch.setattr(email_flow, "handle", lambda mail, again: got.append(mail.message_id) or "text")
     handled = set()
     assert [email_flow.poll(NOW - timedelta(minutes=2), None, handled) for _ in range(2)] == [2, 0]
-    assert got == [b"raw 3", b"raw 4"] and "UNSEEN" not in box.searched[0]
-
-
-def test_allowed_senders_do_not_wait_behind_old_unread_mail(box, monkeypatch):
-    many = {str(n).encode(): "01-Dec-2026 01:00:00 +0000" for n in range(1000, 3000)}
-    monkeypatch.setattr(Box, "arrived", {**many, b"9998": "28-Dec-2026 06:59:00 +0000", b"9999": "28-Dec-2026 06:59:30 +0000"})
-    normal = box.uid
-    theirs = {'"dara@example.org"': b"9999", '"malis@example.org"': b"9998"}
-
-    def uid(command, *args):
-        if command == "search" and "FROM" in args:
-            return "OK", [theirs[args[-1]]]
-        return normal(command, *args)
-    monkeypatch.setattr(box, "uid", uid)
-    monkeypatch.setattr(settings(), "email_allowed_senders", 'Dara@example.org, malis@example.org, bad" ALL "')
-    uids = [uid for uid, _ in mailbox.fetch_new()]
-    assert uids[:3] == [b"9998", b"9999", b"1000"] and len(uids) == mailbox.MAX_PER_POLL
+    assert got == ["raw 3", "raw 4"] and "UNSEEN" not in box.searched[0]

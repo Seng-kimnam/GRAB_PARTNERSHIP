@@ -439,33 +439,6 @@ def test_bot_replies_from_other_steps_reach_messenger(world):
     assert db.tables["messages"][-1]["delivery"] == "sent"
 
 
-def test_brevo_sends_in_the_same_thread(on, monkeypatch):
-    monkeypatch.setenv("BREVO_API_KEY", "brevo-key")
-    settings.cache_clear()
-    seen = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["url"], seen["key"], seen["body"] = str(request.url), request.headers["api-key"], json.loads(request.content)
-        return httpx.Response(201, json={"messageId": "<new@smtp-relay.mailin.fr>"})
-
-    monkeypatch.setattr(mailbox, "_transport", httpx.MockTransport(handler))
-    assert mailbox.send("dara@example.org", "Your proposal", "Hello", in_reply_to="<abc@example.org>") == "<new@smtp-relay.mailin.fr>"
-    body = seen["body"]
-    assert seen["url"] == mailbox.BREVO_URL and seen["key"] == "brevo-key"
-    assert body["sender"]["email"] == "proposals@example.com" and body["to"] == [{"email": "dara@example.org"}]
-    assert body["subject"] == "Re: Your proposal" and body["textContent"] == "Hello"
-    assert body["headers"]["In-Reply-To"] == "<abc@example.org>" and body["headers"]["References"] == "<abc@example.org>"
-
-
-def test_brevo_error_is_a_safe_mail_error(on, monkeypatch):
-    monkeypatch.setenv("BREVO_API_KEY", "brevo-key")
-    settings.cache_clear()
-    monkeypatch.setattr(mailbox, "_transport", httpx.MockTransport(lambda r: httpx.Response(401, json={"message": "Key not found"})))
-    with pytest.raises(mailbox.MailError) as error:
-        mailbox.send("dara@example.org", "S", "T")
-    assert "brevo-key" not in str(error.value)
-
-
 def test_staff_reply_job_goes_to_email(world):
     db, sent = world
     organizer = supabase.channel_organizer("email", "dara@example.org")

@@ -558,6 +558,13 @@ def claim_message_for_staff(
     return bool(rows)
 
 
+def count_bot_messages_since(organizer_id: str, since: str) -> int:
+    """How many messages the bot wrote to them after this time. It stops counting at 500."""
+    rows = (db().table("messages").select("id").eq("organizer_id", organizer_id).eq("sender", "bot").gte("created_at", since)
+            .limit(500).execute().data)
+    return len(rows)
+
+
 def has_waiting_staff_message(organizer_id: str) -> bool:
     """True if this organizer already has an unhandled message waiting for staff."""
     rows = (

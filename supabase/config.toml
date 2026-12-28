@@ -1,0 +1,5 @@
+# Only for the function in supabase/functions. Our database is in db/migrations.
+project_id = "event-partner"
+
+[functions.send-mail]
+verify_jwt = false # the function checks the secret key itself

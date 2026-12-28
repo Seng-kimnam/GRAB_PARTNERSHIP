@@ -12,6 +12,7 @@ def chat(monkeypatch):
     monkeypatch.setattr(store, "get_or_create_conversation", lambda _: {"step": "menu"})
     monkeypatch.setattr(store, "get_open_draft", lambda _: None)
     monkeypatch.setattr(store, "has_proposals", lambda _: True)
+    monkeypatch.setattr(store, "get_organizer_by_id", lambda _: {})
     monkeypatch.setattr(store, "list_requests_for_organizer", lambda _: requests)
     monkeypatch.setattr(store, "save_message", lambda **m: saved.append((m["body"], m.get("needs_reply", False))))
     monkeypatch.setattr(conversation, "say", lambda _, text: said.append(text))

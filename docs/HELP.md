@@ -9,6 +9,7 @@ Look here first. If you fix something new, add it.
 | Everything on the backend says 403 `Forbidden` | On the onrender.com address this is correct. On the workers.dev address, `ORIGIN_SECRET` in Render must be the same as `ORIGIN_SECRET` in the Cloudflare Worker `api` |
 | Everything on the backend says `Error 1027` | The free 100,000 requests of today are used. It works again at 07:00 in Phnom Penh |
 | The bot answers two times | Two servers use the same bot. Use a separate test bot on your computer |
+| **An email gets no reply** | Does the portal chat show the email? If not, see part E in `docs/CHANNELS.md`. If our reply says "Not sent", see part D |
 | **"Reading your proposal…" and nothing more** | Look at `processing_jobs`: is the job `failed`? Read `error`. Is the timer in Supabase running? |
 | The bot says "Still reading" to every new PDF | An older PDF is still waiting, because the timer does not reach the backend. In the Supabase SQL Editor run `select status_code, created from net._http_response order by created desc limit 5;`. It must say 200. 503 can mean that an old timer calls a server that is turned off. 403 means that `cron_secret` in Vault is not the same as `CRON_SECRET` in Render |
 | Jobs stay `waiting` | The timer is off, or `CRON_SECRET` is different. See `db/migrations/cron.sql.example` |

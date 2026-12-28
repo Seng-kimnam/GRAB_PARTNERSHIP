@@ -22,6 +22,7 @@
 | 17 | Send Tavily only what it needs | Event name, city and organization. Never a person’s name, phone number, quotes or the PDF. Skip the organization if it is the same as the contact name | AI2 |
 | 18 | Do not trust web pages | Text from a web page is data. The portal shows it as plain text, and opens only `http` and `https` links, in a new tab with `rel="noopener noreferrer"` | AI2, FS2 |
 | 19 | Only our Cloudflare address reaches the backend | `cloudflare/worker.js` adds the secret header `X-Origin-Secret`. Without it `backend/app/security.py` answers 403 before anything else runs. It does not replace items 5, 7 and 14 | FS1 |
+| 20 | Nobody else can send mail as us | `supabase/functions/send-mail` answers only our Supabase secret key. It sends only through Gmail, with the login that comes with each mail. An address with a space, `<`, `>` or a new line is refused. It never saves or logs an address, a password or a text | FS3 |
 
 ## Turn off the old keys
 Three keys from the old project were shown in a log. A new repo does not make them safe.
