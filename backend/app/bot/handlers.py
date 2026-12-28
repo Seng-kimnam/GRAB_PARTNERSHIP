@@ -169,6 +169,7 @@ def _leave_current_step_to_menu(
         "pending_pdf",
         "another_message_id",
         "contact_sent_group",
+        "asking",
     ) if open_draft else (
         "counter",
         "answer",
@@ -176,6 +177,7 @@ def _leave_current_step_to_menu(
         "pending_pdf",
         "another_message_id",
         "contact_sent_group",
+        "asking",
     )
     if open_draft:
         draft_flow.clear_old_summary_buttons(chat_id, conversation)
@@ -347,6 +349,7 @@ def _handle_my_proposals(organizer_id: str, chat_id: int) -> None:
 
 
 def _handle_ask_question(organizer_id: str, chat_id: int) -> None:
+    store.update_conversation(organizer_id, data_updates={"asking": True})
     faq_flow.show_faq_menu(organizer_id, chat_id, _send_reply_id)
 
 
@@ -622,6 +625,47 @@ def _is_too_fast(chat_id: int) -> bool:
     return result != "ok"
 
 
+# We wait for their answer to a question or an offer, so also a short "ok" goes to staff
+_WAITS_FOR_THEM = ("info", "offered", "in_discussion")
+
+
+def _staff_talk_now(organizer_id: str, conversation: dict[str, Any], text: str) -> bool:
+    """After a request is sent, staff answer and the bot is silent (D-79).
+
+    The menu, "I want to send a PDF" and one question after a tap on "Ask a question" still work.
+    """
+    if (conversation.get("data") or {}).get("asking"):
+        return False
+    if parse_answers.is_menu_word(text) or parse_answers.wants_to_send_pdf(text):
+        return False
+    return store.with_staff(organizer_id)
+
+
+def _only_thanks(organizer_id: str, text: str) -> bool:
+    """A thank you does not wait for staff, unless we asked them something."""
+    return faq_flow.is_ack_only(text) and not any(
+        r["status"] in _WAITS_FOR_THEM for r in store.list_open_or_approved_requests(organizer_id)
+    )
+
+
+def _save_for_staff(organizer: dict[str, Any], message: dict[str, Any], text: str, *, waits: bool) -> None:
+    """Save it in the portal chat with no reply. The staff group hears only about the first one that waits."""
+    already_waiting = store.has_waiting_staff_message(organizer["id"])
+    store.save_message(
+        organizer_id=organizer["id"],
+        sender="organizer",
+        kind="message",
+        body=text,
+        tg_message_id=message.get("message_id"),
+        needs_reply=waits,
+    )
+    if waits and not already_waiting:
+        try:
+            group_alert.send_question_alert(organizer.get("contact_name"), organizer.get("org_name"))
+        except Exception:
+            logger.warning("Failed to send GROUP_QUESTION alert")
+
+
 def _handle_message(message: dict[str, Any]) -> None:
     chat = message.get("chat") or {}
     if chat.get("type") != "private":
@@ -672,23 +716,12 @@ def _handle_message(message: dict[str, Any]) -> None:
 
     command = _command_from(text)
 
-    # During quiet time at the menu, forward straight to staff without language check or reply.
-    if step == "menu" and _is_quiet_now(conversation) and command not in ("/start", "/menu"):
-        already_waiting = store.has_waiting_staff_message(organizer_id)
-        store.save_message(
-            organizer_id=organizer_id,
-            sender="organizer",
-            kind="message",
-            body=text,
-            tg_message_id=message.get("message_id"),
-            needs_reply=True,
-        )
-        if not already_waiting:
-            try:
-                group_alert.send_question_alert(organizer.get("contact_name"), organizer.get("org_name"))
-            except Exception:
-                logger.warning("Failed to send quiet-time GROUP_QUESTION alert")
-        return
+    if step == "menu" and command not in ("/start", "/menu"):
+        quiet = _is_quiet_now(conversation)
+        if quiet or _staff_talk_now(organizer_id, conversation, text):
+            # Straight to staff, without language check, AI or reply.
+            _save_for_staff(organizer, message, text, waits=quiet or not _only_thanks(organizer_id, text))
+            return
 
     # During answer step, /start, /menu and Khmer are handled before calling answer_info so we
     # never save a duplicate row or send Khmer as an answer.
@@ -732,6 +765,13 @@ def _handle_message(message: dict[str, Any]) -> None:
     if step in ("menu", "send_pdf") and parse_answers.is_menu_word(text):
         _open_menu_saving_draft(organizer_id, chat_id, conversation)
         return
+
+    if step == "menu" and parse_answers.wants_to_send_pdf(text) and store.with_staff(organizer_id):
+        _handle_upload_prompt(organizer, conversation, chat_id)
+        return
+
+    if (conversation.get("data") or {}).get("asking"):  # one answer for each tap on "Ask a question"
+        store.update_conversation(organizer_id, remove_keys=("asking",))
 
     if step == "menu" and faq_flow.is_ack_only(text):
         _send_menu(organizer_id, chat_id, messages.YOU_WELCOME)

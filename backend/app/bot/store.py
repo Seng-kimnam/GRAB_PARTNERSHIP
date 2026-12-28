@@ -423,6 +423,11 @@ def list_open_or_approved_requests(organizer_id: str) -> list[dict[str, Any]]:
     )
 
 
+def with_staff(organizer_id: str) -> bool:
+    """They have a request that is not declined or closed, and no open draft. Staff talk with them now (D-79)."""
+    return bool(list_open_or_approved_requests(organizer_id)) and not get_open_draft(organizer_id)
+
+
 def list_bot_answers() -> list[dict[str, Any]]:
     """Return active saved bot answers ordered by position then id."""
     return (
