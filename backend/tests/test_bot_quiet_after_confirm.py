@@ -95,4 +95,4 @@ def test_an_open_draft_still_gets_replies(env):  # noqa: F811
     ("Did you read my proposal?", False),
 ])
 def test_asking_to_send_a_pdf(text, expected):
-    assert parse_answers.wants_to_send_pdf(text) is expected
+    assert bool(parse_answers.wants_to_send_pdf(text)) is expected

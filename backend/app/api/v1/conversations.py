@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
+from app.bot.buttons import tapped_label
 from app.models.requests import Strict
 from app.security import Staff, current_staff
 from app.services import supabase
@@ -17,20 +18,31 @@ class ReplyIn(Strict):
     reply_to: int | None = None
 
 
+def _text(message: dict) -> str:
+    """A tap is saved as a code, like "menu:home". Staff see the words on the button."""
+    return tapped_label(message["body"] or "") if message.get("kind") == "button" else message["body"]
+
+
 @router.get("")
 def conversation_list(_: Staff = Depends(current_staff)) -> list[dict]:
     """Waiting first, then the newest."""
     messages = supabase.recent_messages()  # newest first
     open_ids = [c["organizer_id"] for c in supabase.conversations() if not c["archived_at"]]
-    people = {o["id"]: o for o in supabase.rows_in("organizers", "id,contact_name,org_name", "id", open_ids)}
+    people = {o["id"]: o for o in supabase.rows_in("organizers", "id,contact_name,org_name,channel,channel_name,email", "id", open_ids)}
+    proposals = supabase.rows_in("requests", "id,code,name,status,organizer_id,submitted_at", "organizer_id", open_ids)
+    proposals.sort(key=lambda r: r["submitted_at"], reverse=True)
     items = []
     for organizer_id in open_ids:
         mine = [m for m in messages if m["organizer_id"] == organizer_id]
         if not mine:
             continue
         who = people.get(organizer_id) or {}
-        items.append({"organizer_id": organizer_id, "name": who.get("contact_name"), "org": who.get("org_name"),
-                      "waiting": any(m["needs_reply"] for m in mine), "last": mine[0]["body"], "at": mine[0]["created_at"]})
+        channel = who.get("channel") or "telegram"
+        # Before they tell us their contact name: the name on Facebook, or the email address (D-69)
+        name = who.get("contact_name") or who.get("channel_name") or who.get("email") or ("New organizer" if channel != "telegram" else None)
+        items.append({"organizer_id": organizer_id, "name": name, "org": who.get("org_name"), "channel": channel,
+                      "waiting": any(m["needs_reply"] for m in mine), "last": _text(mine[0]), "at": mine[0]["created_at"],
+                      "requests": [{k: r[k] for k in ("id", "code", "name", "status")} for r in proposals if r["organizer_id"] == organizer_id]})
     items.sort(key=lambda i: i["at"], reverse=True)
     items.sort(key=lambda i: not i["waiting"])
     return items
@@ -38,7 +50,7 @@ def conversation_list(_: Staff = Depends(current_staff)) -> list[dict]:
 
 @router.get("/{organizer_id}/messages")
 def message_list(organizer_id: UUID, _: Staff = Depends(current_staff)) -> list[dict]:
-    organizer = supabase.rows_in("organizers", "id,contact_name", "id", [str(organizer_id)])
+    organizer = supabase.rows_in("organizers", "id,contact_name,channel_name,email", "id", [str(organizer_id)])
     if not organizer:
         raise HTTPException(404, "not_found")
     rows = supabase.recent_messages(str(organizer_id))[::-1]
@@ -47,17 +59,19 @@ def message_list(organizer_id: UUID, _: Staff = Depends(current_staff)) -> list[
 
     def who(m):
         if m["sender"] == "staff":
-            return names.get(m["staff_id"])
-        return organizer[0]["contact_name"] if m["sender"] == "organizer" else "Bot"
+            return names.get(m["staff_id"]) or "Staff"
+        if m["sender"] == "bot":
+            return "Bot"
+        return organizer[0]["contact_name"] or organizer[0].get("channel_name") or organizer[0].get("email") or "Organizer"
 
-    return [{"id": m["id"], "sender": m["sender"], "who": who(m), "kind": m["kind"], "body": m["body"],
+    return [{"id": m["id"], "sender": m["sender"], "who": who(m), "kind": m["kind"], "body": _text(m),
              "needs_reply": m["needs_reply"], "delivery": m["delivery"], "at": m["created_at"]} for m in rows]
 
 
 @router.post("/{organizer_id}/messages")
 def reply(organizer_id: UUID, body: ReplyIn, staff: Staff = Depends(current_staff)) -> dict:
     organizer = str(organizer_id)
-    if supabase.chat_id_of(organizer) is None:
+    if supabase.organizer_address(organizer) is None:  # Telegram, Messenger or email (D-66)
         raise HTTPException(404, "not_found")
     answered = None
     if body.reply_to is not None:
@@ -68,7 +82,7 @@ def reply(organizer_id: UUID, body: ReplyIn, staff: Staff = Depends(current_staf
     message_id = supabase.add_staff_message(organizer, staff.user_id, body.body, body.reply_to,
                                             answered["request_id"] if answered else None)
     if answered:
-        supabase.mark_answered(answered["id"], staff.user_id)
+        supabase.mark_answered(answered["id"], organizer, staff.user_id)
     quiet = datetime.now(timezone.utc) + timedelta(hours=supabase.get_settings()["quiet_hours"])
     supabase.set_quiet_until(organizer, quiet.isoformat())
     return {"id": message_id}

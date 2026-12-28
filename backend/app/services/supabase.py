@@ -89,24 +89,35 @@ def offer_delivered(offer_id: str) -> str:
     return _rpc("offer_delivered", {"p_offer": offer_id})
 
 
-def accept_offer(offer_id: str, chat_id: int):
-    return _rpc("accept_offer", {"p_offer": offer_id, "p_chat": chat_id})
+# Who taps: `who` is the Telegram chat id (a number), or the organizer id of a Messenger organizer (D-69).
+# The database checks that the offer or the request belongs to them.
+
+def tapper(chat_id: int | None, organizer_id: str) -> int | str:
+    return organizer_id if chat_id is None else chat_id
 
 
-def decline_offer(offer_id: str, chat_id: int) -> None:
-    _rpc("decline_offer", {"p_offer": offer_id, "p_chat": chat_id})
+def _tapped_by(who: int | str) -> dict:
+    return {"p_chat": None, "p_organizer": who} if isinstance(who, str) else {"p_chat": who}
 
 
-def counter_offer(offer_id: str, chat_id: int, amount: int, includes: str) -> None:
-    _rpc("counter_offer", {"p_offer": offer_id, "p_chat": chat_id, "p_amount": amount, "p_includes": includes})
+def accept_offer(offer_id: str, who: int | str):
+    return _rpc("accept_offer", {"p_offer": offer_id, **_tapped_by(who)})
 
 
-def answer_info(info_id: int, chat_id: int, text: str) -> None:
-    _rpc("answer_info", {"p_info": info_id, "p_chat": chat_id, "p_text": text})
+def decline_offer(offer_id: str, who: int | str) -> None:
+    _rpc("decline_offer", {"p_offer": offer_id, **_tapped_by(who)})
 
 
-def still_interested(request_id: str, chat_id: int) -> None:
-    _rpc("still_interested", {"p_request": request_id, "p_chat": chat_id})
+def counter_offer(offer_id: str, who: int | str, amount: int, includes: str) -> None:
+    _rpc("counter_offer", {"p_offer": offer_id, **_tapped_by(who), "p_amount": amount, "p_includes": includes})
+
+
+def answer_info(info_id: int, who: int | str, text: str) -> None:
+    _rpc("answer_info", {"p_info": info_id, **_tapped_by(who), "p_text": text})
+
+
+def still_interested(request_id: str, who: int | str) -> None:
+    _rpc("still_interested", {"p_request": request_id, **_tapped_by(who)})
 
 
 def files_today(organizer_id: str) -> dict:
@@ -246,6 +257,16 @@ def get_file(file_id: str) -> dict | None:
     return rows[0] if rows else None
 
 
+def requests_with_same_pdf(request_id: str, file_id: str) -> list[dict]:
+    """Other requests made from exactly the same PDF, from any organizer. Only for staff (D-74)."""
+    mine = db().table("proposal_files").select("sha256").eq("id", file_id).limit(1).execute().data
+    if not mine or not mine[0].get("sha256"):
+        return []
+    files = db().table("proposal_files").select("id").eq("sha256", mine[0]["sha256"]).execute().data
+    rows = rows_in("requests", "id,code", "file_id", [f["id"] for f in files])
+    return sorted(({"id": r["id"], "code": r["code"]} for r in rows if r["id"] != request_id), key=lambda r: r["code"])
+
+
 def newest_rules() -> dict:
     return db().table("rules_versions").select("*").order("version", desc=True).limit(1).execute().data[0]
 
@@ -317,9 +338,12 @@ def add_staff_message(organizer_id: str, staff_id: str, body: str, reply_to: int
     return db().table("messages").insert(row).execute().data[0]["id"]
 
 
-def mark_answered(message_id: int, staff_id: str) -> None:
+def mark_answered(message_id: int, organizer_id: str, staff_id: str) -> None:
+    """One reply answers this message and the plain chat messages before it. An older offer still waits for a decision."""
     row = {"needs_reply": False, "handled_at": _now(), "handled_by": staff_id}
     db().table("messages").update(row).eq("id", message_id).execute()
+    (db().table("messages").update(row).eq("organizer_id", organizer_id).eq("needs_reply", True).eq("kind", "message")
+     .lt("id", message_id).execute())
 
 
 def set_quiet_until(organizer_id: str, until: str) -> None:
@@ -367,6 +391,38 @@ def add_bot_message(organizer_id: str, request_id: str, body: str) -> None:
     db().table("messages").insert(row).execute()
 
 
+# Messenger and email (D-66, docs/CHANNELS.md) ----------------------------------------------
+CHANNEL_KEYS = {"messenger": "fb_psid", "email": "email"}
+
+
+def save_channel_update(channel: str, external_id: str) -> bool:
+    """False means Messenger or the mailbox gave us this message before."""
+    row = {"channel": channel, "external_id": external_id}
+    return bool(db().table("channel_updates").upsert(row, on_conflict="channel,external_id", ignore_duplicates=True).execute().data)
+
+
+def channel_organizer(channel: str, key: str) -> dict:
+    """The organizer for this Messenger id or email address. Made the first time they write."""
+    column = CHANNEL_KEYS[channel]
+    db().table("organizers").upsert({"channel": channel, column: key}, on_conflict=column, ignore_duplicates=True).execute()
+    fields = "id,channel,channel_name,fb_psid,email,contact_name,org_name,phone"
+    return db().table("organizers").select(fields).eq(column, key).execute().data[0]
+
+
+def set_channel_name(organizer_id: str, name: str) -> None:
+    """The name Facebook shows. It never replaces the contact name that the organizer types."""
+    db().table("organizers").update({"channel_name": name}).eq("id", organizer_id).execute()
+
+
+def organizer_address(organizer_id: str) -> dict | None:
+    """Where to send a reply: channel, tg_chat_id, fb_psid, email."""
+    rows = db().table("organizers").select("id,channel,tg_chat_id,fb_psid,email").eq("id", organizer_id).limit(1).execute().data
+    return rows[0] if rows else None
+
+
+def confirm_channel_draft(draft_id: str, organizer_id: str) -> str:
+    """Like confirm_draft, for Messenger and email organizers, who have no Telegram chat."""
+    return _rpc("confirm_channel_draft", {"p_draft": draft_id, "p_organizer": organizer_id})
 # The PDF read (job read_proposal).
 
 def get_proposal_file(file_id: str) -> dict | None:

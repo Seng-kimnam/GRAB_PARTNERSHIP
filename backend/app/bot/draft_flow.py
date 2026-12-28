@@ -5,8 +5,10 @@ Never log organizer names, phone numbers, event details or message text.
 from copy import deepcopy
 import datetime
 import logging
+import re
 from typing import Any, Callable
 
+from app.ai import read_change
 from app.bot import buttons, faq_flow, messages, parse_answers, queue_flow, store
 from app.services import supabase, telegram
 from app.services.telegram import TelegramError
@@ -249,9 +251,13 @@ def show_summary(
     draft: dict[str, Any],
     conversation: dict[str, Any],
     send_fn: SendFn,
+    *,
+    lead: str = "",
 ) -> None:
     clear_old_summary_buttons(chat_id, conversation)
     text = format_summary(draft["fields"])
+    if lead:
+        text = f"{lead}\n\n{text}"
     tg_msg_id = send_fn(
         organizer_id,
         chat_id,
@@ -329,6 +335,90 @@ def repeat_current_step(
     show_initial_missing_or_summary(organizer_id, chat_id, draft, conversation, send_fn)
 
 
+_CHANGE_WORDS = re.compile(r"\b(?:change|make it|update|correct|fix|edit|instead|should be|wrong|set)\b", re.IGNORECASE)
+_DETAIL_NAMES = {**{key: label.lower() for key, label in buttons.EDIT_FIELD_LABELS}, "people": "number of people", "support": "support"}
+
+
+def asks_to_change(text: str) -> bool:
+    """ "Can you change it to 3000 people?" is a change, not a question for the saved answers."""
+    return bool(_CHANGE_WORDS.search(text))
+
+
+def _details_now(fields: dict[str, Any]) -> dict[str, Any]:
+    """The details that Edit can change, with their value now. Never the contact details."""
+    now = {key: fields.get(key) for key, _ in buttons.EDIT_FIELD_LABELS}
+    packages = fields.get("packages") or []
+    if packages:
+        for idx, pkg in enumerate(packages):
+            now[f"package_price:{idx}"] = f"{pkg['name']}, {pkg['amount']} USD"
+    else:
+        now["support"] = f"{fields.get('support_amount')} USD, {fields.get('support_note') or ''}"
+    return now
+
+
+def _ask_new_value(organizer_id: str, chat_id: int, key: str, packages: list[dict[str, Any]], send_fn: SendFn) -> None:
+    store.update_conversation(organizer_id, step="draft_edit", data_updates={"edit_field": key},
+                              remove_keys=("summary_message_id", "last_missing"))
+    send_fn(organizer_id, chat_id, edit_item_prompt(key, packages), buttons.back_to_menu_keyboard())
+
+
+def handle_typed_change(organizer_id: str, chat_id: int, text: str, draft: dict[str, Any], conversation: dict[str, Any],
+                        send_fn: SendFn, *, only: str | None = None) -> bool:
+    """The AI reads which detail they change, our code checks and saves it, and they see the summary again (D-72).
+
+    only: they tapped Edit for this detail. False: nothing was changed and nothing was sent.
+    """
+    details = _details_now(normalize_fields(draft.get("fields")))
+    if only:
+        details = {key: value for key, value in details.items() if key == only}
+    changes = read_change.read_change(text, details) if details else []
+    if not changes:
+        return False
+
+    # the AI can take a minute when it is busy, and they may have tapped a button by then
+    step = conversation.get("step")
+    fresh, conversation = store.get_open_draft(organizer_id), store.get_or_create_conversation(organizer_id)
+    if not fresh or fresh["id"] != draft["id"] or conversation.get("step") != step:
+        return True
+    fields = normalize_fields(fresh.get("fields"))
+    packages = fields.get("packages") or []
+    cities, event_types = store.get_active_lists()
+
+    changed, errors = [], []
+    for key, value in changes:
+        if key == "support" and value and not re.search(r"\d|no money", value, re.IGNORECASE) and fields.get("support_amount"):
+            value = ""  # "promo codes" alone must never turn their amount into 0
+        if not value:
+            if only:
+                return False
+            if len(changes) == 1:
+                clear_old_summary_buttons(chat_id, conversation)
+                _ask_new_value(organizer_id, chat_id, key, packages, send_fn)
+                return True
+            errors.append(edit_item_prompt(key, packages))
+            continue
+        parsed = parse_answers.parse_draft_answers(value, [key], cities=cities, event_types=event_types, packages=packages,
+                                                   existing_support_note=str(fields.get("support_note") or ""), is_edit=True)
+        if parsed.errors or not parsed.saved_any:
+            errors.extend(parsed.errors or [messages.SHORT_ANSWER])
+            continue
+        fields.update(parsed.field_updates)
+        for idx, price in parsed.package_prices.items():
+            if 0 <= idx < len(packages):
+                packages[idx]["amount"] = price
+        changed.append(f"price of {_package_name(packages, int(key.split(':')[1]))}" if key.startswith("package_price:") else _DETAIL_NAMES[key])
+    if only and not changed:
+        return False
+
+    fresh, missing, _ = sync_draft_missing({**fresh, "fields": fields})
+    if missing:
+        show_initial_missing_or_summary(organizer_id, chat_id, fresh, conversation, send_fn)
+        return True
+    done = messages.CHANGED.format(details=" and the ".join([", the ".join(changed[:-1]), changed[-1]] if len(changed) > 1 else changed))
+    show_summary(organizer_id, chat_id, fresh, conversation, send_fn, lead="\n".join([*([done] if changed else []), *dict.fromkeys(errors)]))
+    return True
+
+
 def handle_draft_text(
     organizer_id: str,
     chat_id: int,
@@ -340,9 +430,15 @@ def handle_draft_text(
     step = conversation.get("step") or "menu"
     data = conversation.get("data") if isinstance(conversation.get("data"), dict) else {}
 
-    if parse_answers.is_question(text):
+    under_summary = step in ("draft_summary", "draft_edit_pick")
+    if parse_answers.is_question(text) and not (under_summary and asks_to_change(text)):
         if step == "draft_missing":
             faq_flow.handle_draft_question(organizer_id, chat_id, text, send_fn)
+            # the AI can take a minute when it is busy, and they may have sent more by then
+            fresh = store.get_open_draft(organizer_id)
+            if not fresh:
+                return
+            draft, conversation = fresh, store.get_or_create_conversation(organizer_id)
         repeat_current_step(organizer_id, chat_id, draft, conversation, send_fn)
         return
 
@@ -363,6 +459,8 @@ def handle_draft_text(
             is_edit=True,
         )
         if parsed.errors or not parsed.saved_any:
+            if handle_typed_change(organizer_id, chat_id, text, draft, conversation, send_fn, only=edit_key):
+                return
             reasons = "\n".join(parsed.errors or [messages.SHORT_ANSWER])
             prompt = edit_item_prompt(edit_key, packages)
             send_fn(
@@ -396,8 +494,13 @@ def handle_draft_text(
         show_summary(organizer_id, chat_id, draft, conversation, send_fn)
         return
 
-    if step in ("draft_summary", "draft_edit_pick"):
-        repeat_current_step(organizer_id, chat_id, draft, conversation, send_fn)
+    if under_summary:
+        if handle_typed_change(organizer_id, chat_id, text, draft, conversation, send_fn):
+            return
+        if step == "draft_edit_pick":
+            repeat_current_step(organizer_id, chat_id, draft, conversation, send_fn)
+        else:
+            show_summary(organizer_id, chat_id, draft, conversation, send_fn, lead=messages.CHANGE_NOT_CLEAR)
         return
 
     # step == "draft_missing"
@@ -456,6 +559,16 @@ def handle_draft_text(
     show_summary(organizer_id, chat_id, draft, conversation, send_fn)
 
 
+def _answer_old_tap(organizer_id: str, open_draft: dict[str, Any] | None, conversation: dict[str, Any], send_fn: SendFn) -> None:
+    """Messenger can't remove the buttons of an old summary, so a tap on one must not end in silence (D-72)."""
+    if not open_draft:
+        faq_flow.show_my_proposals(organizer_id, None, send_fn)
+    elif conversation.get("step") == "draft_summary":
+        show_summary(organizer_id, None, open_draft, conversation, send_fn, lead=messages.OLD_SUMMARY)
+    else:
+        repeat_current_step(organizer_id, None, open_draft, conversation, send_fn)
+
+
 def handle_edit_button(
     organizer_id: str,
     chat_id: int,
@@ -474,9 +587,9 @@ def handle_edit_button(
         except TelegramError:
             pass
 
-    if not open_draft or open_draft["id"] != draft_id:
-        return
-    if newest_id is None or message_id != newest_id:
+    if not open_draft or open_draft["id"] != draft_id or newest_id is None or message_id != newest_id:
+        if chat_id is None:
+            _answer_old_tap(organizer_id, open_draft, conversation, send_fn)
         return
 
     fields = normalize_fields(open_draft.get("fields"))
@@ -576,6 +689,10 @@ def handle_confirm_button(
     newest_id = data.get("summary_message_id")
     open_draft = store.get_open_draft(organizer_id)
 
+    if chat_id is None and (not open_draft or open_draft["id"] != draft_id or newest_id is None or message_id != newest_id):
+        _answer_old_tap(organizer_id, open_draft, conversation, send_fn)
+        return
+
     # Stale summary message or already confirmed draft: clean up old buttons and send nothing.
     if not open_draft or open_draft["id"] != draft_id:
         if isinstance(message_id, int):
@@ -598,7 +715,10 @@ def handle_confirm_button(
     event_name = str(fields.get("name") or "").strip()
 
     try:
-        supabase.confirm_draft(draft_id, chat_id)
+        if chat_id is None:  # Messenger (D-69)
+            supabase.confirm_channel_draft(draft_id, organizer_id)
+        else:
+            supabase.confirm_draft(draft_id, chat_id)
     except supabase.RuleError as err:
         reason = str(err)
         if isinstance(message_id, int):

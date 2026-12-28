@@ -16,6 +16,10 @@ _ALTER_ADD_COL_RE = re.compile(
     r"alter\s+table\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+add\s+column\s+(?:if\s+not\s+exists\s+)?([^;]+);",
     re.IGNORECASE | re.DOTALL,
 )
+_ALTER_DROP_NOT_NULL_RE = re.compile(
+    r"alter\s+table\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+alter\s+column\s+([a-z_][a-z0-9_]*)\s+drop\s+not\s+null",
+    re.IGNORECASE,
+)
 _ALTER_ADD_CHECK_RE = re.compile(
     r"alter\s+table\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+add\s+constraint\s+[a-z_][a-z0-9_]*\s+(check\s*\([^;]+\));",
     re.IGNORECASE | re.DOTALL,
@@ -155,6 +159,11 @@ def load_schema() -> dict[str, TableSchema]:
             if schema is not None:
                 _register_column_def(schema, col_def)
 
+        for match in _ALTER_DROP_NOT_NULL_RE.finditer(sql):
+            schema = schemas.get(match.group(1).lower())
+            if schema is not None:
+                schema.not_null_no_default.discard(match.group(2).lower())
+
         # a later migration can replace a check, for example to allow a new job kind
         for match in _ALTER_ADD_CHECK_RE.finditer(sql):
             schema = schemas.get(match.group(1).lower())
@@ -254,7 +263,8 @@ class Query:
         return self
 
     def upsert(self, row: dict[str, Any], on_conflict: str, ignore_duplicates: bool = False):
-        validate_column(self.table_name, on_conflict)
+        for key in on_conflict.split(","):
+            validate_column(self.table_name, key.strip())
         self.op, self.value, self.unique, self.ignore_duplicates = "upsert", row, on_conflict, ignore_duplicates
         return self
 
@@ -306,7 +316,8 @@ class Query:
             found = [row]
         elif self.op == "upsert":
             assert self.value is not None and self.unique is not None
-            existing = next((r for r in self.all if r.get(self.unique) == self.value.get(self.unique)), None)
+            keys = [k.strip() for k in self.unique.split(",")]
+            existing = next((r for r in self.all if all(r.get(k) == self.value.get(k) for k in keys)), None)
             if existing is not None:
                 if self.ignore_duplicates:
                     found = []
@@ -330,6 +341,8 @@ class Query:
             found = sorted(found, key=lambda r: r.get(k) or "", reverse=desc)
         sliced = found[: self.count] if self.count is not None else found
         data = [project_row(r, self.selected_cols) for r in sliced]
+        # like the real client: a table() reused after execute() starts a new query
+        self.__init__(self.table_name, self.all)
         return type("Result", (), {"data": data})()
 
 

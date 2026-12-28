@@ -12,12 +12,12 @@ MINUTE = 60.0
 
 # Counted in memory: right for our one server, and it starts at 0 after a restart
 _lock = threading.Lock()
-_sent: dict[int, deque[float]] = {}
-_told: dict[int, float] = {}
+_sent: dict[int | str, deque[float]] = {}
+_told: dict[int | str, float] = {}
 
 
-def check_message_limit(chat_id: int) -> Literal["ok", "tell", "stop"]:
-    """Call it once for each message or tap. "tell": over the limit, say it once. "stop": they already know."""
+def check_message_limit(chat_id: int | str) -> Literal["ok", "tell", "stop"]:
+    """Call it once for each message or tap. chat_id is the Telegram chat, or the Messenger id. "tell": over the limit, say it once. "stop": they already know."""
     now = time.monotonic()
     with _lock:
         for old in [c for c, times in _sent.items() if now - times[-1] >= MINUTE]:

@@ -8,7 +8,7 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from app.bot import buttons, messages, store
-from app.services import limits, storage, telegram
+from app.services import limits, messenger, storage, telegram
 from app.services.storage import StorageError
 from app.services.telegram import FileTooLargeError, TelegramError
 
@@ -120,6 +120,19 @@ def clean_file_name(raw_name: Any) -> str:
     return cleaned[:MAX_FILE_NAME_LEN].rstrip()
 
 
+def download_file(chat_id: int | None, file_id: str) -> bytes:
+    """From Telegram, or from Messenger (chat_id is None), where file_id is the link Facebook gave us."""
+    if chat_id is not None:
+        return telegram.download_file(file_id)
+    try:
+        return messenger.download_file(file_id)
+    except messenger.FileTooLargeError:
+        raise FileTooLargeError("file is over 20 MB") from None
+    except messenger.MessengerError as error:
+        logger.warning("messenger download failed: %s", error)
+        raise TelegramError("messenger download failed") from None
+
+
 def _download_checked_pdf(
     organizer_id: str,
     chat_id: int,
@@ -134,7 +147,7 @@ def _download_checked_pdf(
         return None
 
     try:
-        data = telegram.download_file(tg_file_id)
+        data = download_file(chat_id, tg_file_id)
     except FileTooLargeError:
         send_fn(organizer_id, chat_id, messages.TOO_BIG, None)
         return None

@@ -17,7 +17,9 @@ Check in this order.
 | 8 | A question in our list | The saved answer, word for word | from `bot_answers` | No |
 | 9 | Anything else about sponsorship | Offers Ask Grab | `DONT_KNOW` | If they tap it |
 
-Gemini only chooses a saved answer or a label for 3 to 9. **It never writes the reply.** If Gemini is down, use 9.
+AI only chooses a saved answer or a label for 3 to 9. **It never writes the reply.** If the AI is down, use 9.
+
+Messenger has the same buttons (D-69). There, 9 sends the question to staff and says `TEAM_WILL_REPLY`. After a request is sent, everything they type goes to staff and the bot does not reply (D-76).
 
 ## After a request is sent
 `RECEIVED` says one time that our staff will get back to them. After that, a typed message goes to staff and the bot does not reply: no AI, no saved answer, no `TEAM_BUSY` (D-79). A thank you does not wait for staff, unless we wait for their answer.
@@ -42,10 +44,10 @@ A typed offer **never** changes the amount they asked for. Only a confirmed coun
 | Step | Names |
 |---|---|
 | Start | `START`, `MENU`, `HELLO`, `CONTACT`, `ASK_NAME`, `ASK_ORGANIZATION`, `ASK_PHONE`, `PHONE_TOO_SHORT`, `PHONE_NOT_VALID` |
-| Before a PDF | `SEND_PDF`, `READING`, `STILL_READING`, `ONE_BY_ONE`, `ANOTHER_PROPOSAL`, `DO_NEXT`, `FILE_TOMORROW` |
+| Before a PDF | `SEND_PDF`, `READING`, `STILL_READING`, `ALREADY_READING`, `ALREADY_DRAFT`, `ALREADY_SENT` and `ALREADY_SENT_EMAIL` (they ask to send a PDF, or send the same one again, D-71), `ONE_BY_ONE`, `ANOTHER_PROPOSAL`, `DO_NEXT`, `FILE_TOMORROW` |
 | Bad file | `NOT_PDF`, `TEXT_OR_PDF`, `TOO_BIG`, `NO_VOICE`, `NOT_PROPOSAL`, `NOT_ONE_EVENT` (a long deal, counts as a wrong file), `CANT_READ` (after 3 tries, does not count), `WRONG_FILES_STOP`, `DAILY_LIMIT` |
 | Missing details | `MISSING`, `ONE_MISSING`, `STILL_MISSING`, `THANK_YOU`, `SUPPORT_QUESTION`, `PACKAGE_PRICE`, `ASK_EVENT_NAME`, `ASK_EVENT_TYPE`, `ASK_CITY`, `ASK_DATE`, `ASK_VENUE`, `ASK_PEOPLE`, `ASK_PACKAGE_PRICE`, `WRONG_PEOPLE`, `WRONG_DATE`, `WRONG_AMOUNT`, `SHORT_ANSWER` |
-| Check and confirm | `CHECK_DETAILS`, `EDIT_WHICH`, `RECEIVED`, `SAVED` |
+| Check and confirm | `CHECK_DETAILS`, `EDIT_WHICH`, `CHANGED` and `CHANGE_NOT_CLEAR` (they type a change, D-72), `OLD_SUMMARY` (a tap on an old summary, only on Messenger), `RECEIVED`, `SAVED` |
 | Approved | `APPROVED` or `APPROVED_PACKAGE`, then `CONTACT_SOON` |
 | Offer | `OFFER`, `OFFER_NO_MONEY`, `KEEP_OFFER`, `KEEP_OFFER_NO_MONEY`, `OFFER_KEPT`, `OFFER_REMINDER`, `OFFER_ENDED`, `OFFER_CLOSED`, `OFFER_NO_BUDGET` |
 | They decline | `OFFER_SURE`, `OFFER_DECLINED` |
@@ -53,7 +55,7 @@ A typed offer **never** changes the amount they asked for. Only a confirmed coun
 | We ask for info | `ASK_INFO`, `ASK_INFO_OFFER_OPEN`, `ASK_INFO_REMINDER`, `ASK_INFO_CLOSED`, `ANSWER_ASK`, `ANSWER_RECEIVED`, `ANSWER_NOT_NEEDED` |
 | We decline | `DECLINED`, with the reason |
 | Closed by itself | `DATE_PASSED` |
-| Chat with staff | `TEAM_WILL_REPLY`, `TEAM_BUSY` (once, after 5 minutes). Not after a request is sent (D-79) |
+| Chat with staff | `TEAM_WILL_REPLY`, `TEAM_BUSY` (once, after 5 minutes). Not after a request is sent (D-76, D-79) |
 | Questions and status | `ASK_WHAT`, `ASK_TEAM`, `OTHER_PART`, `ASK_LATER`, `MY_PROPOSALS`, `NO_PROPOSALS`, `YOU_WELCOME`, `OFFER_IN_FORM` |
 | Staff group alert | `GROUP_NEW`, `GROUP_OFFER_ACCEPTED`, `GROUP_COUNTER`, `GROUP_OFFER_DECLINED`, `GROUP_INFO_ANSWERED`, `GROUP_QUESTION`, `GROUP_TYPED_OFFER`, `GROUP_OFFER_ENDED`, `GROUP_STILL_INTERESTED`, `GROUP_CLOSED` (plain text, no score, budget, phone or advice) |
 | Other language | `ENGLISH_ONLY` |

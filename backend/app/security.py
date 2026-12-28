@@ -51,5 +51,11 @@ def admin_only(staff: Staff = Depends(current_staff)) -> Staff:
     return staff
 
 
+def reviewer_only(staff: Staff = Depends(current_staff)) -> Staff:
+    if staff.role != "reviewer":
+        raise HTTPException(403, "Only a reviewer can decide.")
+    return staff
+
+
 def same_secret(given: str, expected: str) -> bool:
     return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())

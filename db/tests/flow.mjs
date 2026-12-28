@@ -5,6 +5,8 @@ await d.exec(`create role anon;create role authenticated;create role service_rol
 try{await d.exec(fs.readFileSync('./../migrations/001_init.sql','utf8'));}catch(e){console.log(e.message,e.position,fs.readFileSync('./../migrations/001_init.sql','utf8').slice(e.position-120,+e.position+80));process.exit()}
 await d.exec(fs.readFileSync('./../migrations/002_ai_rules.sql','utf8'));
 await d.exec(fs.readFileSync('./../migrations/003_fact_check.sql','utf8'));
+await d.exec(fs.readFileSync('./../migrations/004_channels.sql','utf8'));
+await d.exec(fs.readFileSync('./../migrations/005_messenger_buttons.sql','utf8'));
 const u=n=>`00000000-0000-0000-0000-00000000000${n}`,q=async s=>(await d.query(s)).rows,v=async s=>Object.values((await q(s))[0])[0];
 let ok=0,bad=0;const F=async(n,s,want)=>{let r;try{r=await v(s);}catch(e){r=e.message}const g=want instanceof RegExp?want.test(String(r)):String(r)==String(want);g?ok++:(bad++,console.log('FAIL',n,'=>',r,'| wanted',want));};
 const D=u(1),OFF=u(4);
@@ -58,5 +60,14 @@ await d.exec(`create table later(id int)`);await d.exec('set role anon');await F
 // 003: the online check
 await F('fact_check job',`insert into processing_jobs(kind,unique_key) values('fact_check','fact_check:x') returning kind`,'fact_check');await F('other kinds still refused',`insert into processing_jobs(kind,unique_key) values('nope','nope:x')`,/check/);
 await F('fact_check column',`update requests set fact_check='{"event":{"found":false,"links":[]}}' where id=(select id from requests limit 1) returning fact_check->'event'->>'found'`,'false');await F('fact_check step',`insert into ai_runs(step,model,prompt_version,ok) values('fact_check','m','1',true) returning step`,'fact_check');
+// 005: a Messenger organizer has no Telegram chat, so the organizer id is checked
+await d.exec('reset role');const mo=await v(`insert into organizers(channel,fb_psid,contact_name,org_name,phone) values('messenger','p1','Dara','Run Club','012345678') returning id`),mx=await v(`insert into organizers(channel,fb_psid) values('messenger','p2') returning id`);
+const MR=async()=>{const q=await R();await d.exec(`alter table requests disable trigger guard;update requests set organizer_id='${mo}' where id='${q}';alter table requests enable trigger guard`);return q};
+const r1=await MR(),f1=await v(`select send_offer('${r1}','${D}',100,'logo')`);await F('messenger: other person',`select accept_offer('${f1}',null,'${mx}')`,'not_found');await F('messenger: nobody',`select accept_offer('${f1}',null)`,'not_found');await F('messenger: a chat id needs the right chat',`select accept_offer('${f1}',111,'${mo}')`,'not_found');
+await F('messenger: accept',`select accept_offer('${f1}',null,'${mo}')`,'100.00');await F('messenger: accept again',`select accept_offer('${f1}',null,'${mo}')`,'offer_closed');
+const r2=await MR(),f2=await v(`select send_offer('${r2}','${D}',100,'logo')`),n2=await v(`select ask_info('${r2}','${D}','Who?')`);await F('messenger: answer, other person',`select answer_info(${n2},null,'x','${mx}')`,'not_found');await F('messenger: answer',`select answer_info(${n2},null,'Us','${mo}')`,'');await F('messenger: counter',`select counter_offer('${f2}',null,200,'Two booths','${mo}')`,'');await F('messenger: in discussion',st(r2),'in_discussion');
+const r3=await MR(),f3=await v(`select send_offer('${r3}','${D}',100,'logo')`);await F('messenger: decline',`select decline_offer('${f3}',null,'${mo}')`,'');await F('messenger: declined',st(r3),'declined');
+const r4=await MR(),f4=await v(`select send_offer('${r4}','${D}',100,'logo')`);await d.exec(`update offers set ends_at=now()-interval '1 hour' where id='${f4}';select close_due()`);await F('messenger: interested, other person',`select still_interested('${r4}',null,'${mx}')`,'not_found');await F('messenger: interested',`select still_interested('${r4}',null,'${mo}')`,'');
+await d.exec('set role anon');await F('anon 005',`select accept_offer('${f1}',null,'${mo}')`,/permission denied/);
 await d.exec('reset role');console.log(ok,'ok',bad,'bad','| tables',await v(`select count(*) from pg_tables where schemaname='public' and tablename<>'later'`),'functions',await v(`select count(*) from pg_proc where pronamespace='public'::regnamespace`));
 if (bad) process.exit(1);

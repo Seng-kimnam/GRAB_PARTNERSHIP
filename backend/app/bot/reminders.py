@@ -108,6 +108,8 @@ def tell_busy(organizer_id: str) -> bool:
     organizer = store.get_organizer_by_id(organizer_id)
     if not organizer:
         return False
+    if organizer["tg_chat_id"] is None and store.has_proposals(organizer_id):
+        return False  # Messenger and email: after a request only staff write to them (D-76)
 
     handlers._send_reply_id(
         organizer_id,

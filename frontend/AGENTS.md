@@ -44,7 +44,9 @@ Use these classes. Each one changes by itself in dark mode, so you almost never 
 | `border` | `#d5dcd5` | `#364238` | Borders and lines |
 | `bg-primary text-primary-foreground` | `#4fae5a` | `#4fae5a` | The one main button, high scores. Text is white and bold |
 | `bg-primary-hover` | `#43994d` | `#43994d` | Main button on hover |
-| `bg-selected text-selected-foreground` | `#e2f3e4` | `#1b3c22` | Current menu item, chosen package, staff messages |
+| `bg-selected text-selected-foreground` | `#e2f3e4` | `#1b3c22` | Current menu item, chosen package, bot messages |
+| `bg-staff text-staff-foreground` | `#2b7a3a` | `#2b7a3a` | Staff messages. Our green, but darker, so normal white text can be read |
+| `text-telegram`, `text-messenger`, `text-gmail` | `#26a5e4`, `#0866ff`, `#ea4335` | the same | Only the channel logos, never text |
 | `ring-highlight` | `#f5a524` | `#f5b043` | A message that needs a reply, held money. Never text or buttons |
 | `text-info` | `#1b5a9e` | `#a3c9f4` | Links, and text on `info-soft` |
 | `bg-info-soft` | `#e3edf9` | `#18314d` | Staff act next |
@@ -118,7 +120,10 @@ Write the phone version first, then add `sm:`, `md:` and `lg:`.
 | `PackageChoice` | A package over the budget stays visible, can't be chosen, and says why |
 | `Advice` | Jev’s suggestion with at most 3 reasons. Warnings are red. It hides nothing, and never shows an amount or a percentage. Not sure shows “AI is not sure”. No data shows “No advice right now” |
 | `Field` | Label, one input, one error line. Keep what the person typed |
-| `Message` | Staff right in green, organizer left in grey. `needsReply` adds the marigold line |
+| `ChannelTabs`, `ChannelBadge` | The real logos of Telegram, Messenger and Gmail, 20px, from `simple-icons`. Use that library only for logos of other companies. The channel name is always next to the logo |
+| `Message` | The name is above the bubble, the time is under it. Organizer left in grey, bot right in light green with a small icon, staff right in solid green. `needsReply` adds the marigold line. `delivery` shows “Sending…” or “Not sent” |
+| `ChatProposals` | At the top of an open chat: each proposal with its name (a link), code, status and the PDF button. Says “No proposal sent yet” when there is none |
+| `ReplyBox` | At the bottom of an open chat. Enter sends, Shift + Enter makes a new line. The text stays if it can’t be saved |
 | `Loading`, `Empty`, `Failed` | Every page needs all three. They are in `PageState.tsx` |
 
 ### Status colours

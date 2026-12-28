@@ -4,6 +4,8 @@ The agreement between backend, portal and bot. Every path starts with `/api/v1`.
 
 `GET /api/v1` answers `{ "ok": true }` without sign-in. It only shows that the backend is awake, the same as `/health`.
 
+Only a **reviewer** can use approve, approve-counter, offers, ask, draft and decline. An admin gets 403 (D-77).
+
 Portal calls send `Authorization: Bearer <Supabase token>`. The server checks the token, then finds the person in `staff`.
 
 **Already working:** approve, approve a counter, counter offer, keep the offer, ask for info, decline, the Telegram webhook secret and the timer secret. **Still to build:** everything that starts with `GET`, chat and admin.
@@ -92,6 +94,7 @@ FS2 can build every page with these before the backend is ready. FS1 must return
     { "id": 11, "name": "Gold", "amount": 10000, "includes": "Main stage logo and booth" },
     { "id": 12, "name": "Silver", "amount": 5000, "includes": "Banner logo" }
   ],
+  "same_pdf": [],
   "rival_app": null,
   "score": 82,
   "score_parts": { "audience_fit": 27, "mobility_demand": 15, "measurable_value": 20, "brand_visibility": 20 },
@@ -126,17 +129,20 @@ FS2 can build every page with these before the backend is ready. FS1 must return
 - `agreed`: `{ "amount": 5000, "includes": "Silver: Banner logo", "by": "Dara", "at": "..." }`
 - `advice` is `null` when Jev did not answer. When `sure` is false, show "AI is not sure". A reason that starts with "Warning:" is red
 - `fact_check` is `null` when there is no result: show "No online check right now". When `found` is false, show "We couldn't find this online. This doesn't mean it's fake." `organization` is `null` when it was not searched: leave that line out
+- `same_pdf` are other requests made from exactly the same PDF, from any organizer: `[{ "id": "...", "code": "R1002" }]`. The page shows a warning. It hides nothing (D-74)
 - `score_notes` come from `score_notes()` in `services/scoring.py`. `rival_app` comes from the AI read
 
 `GET /conversations`
 ```json
-[{ "organizer_id": "2a000000-0000-0000-0000-000000000001", "name": "Nary Sim", "org": "Coast Live Events", "waiting": true, "last": "Can we add a booth?", "at": "2027-02-14T10:02:00+07:00" }]
+[{ "organizer_id": "2a000000-0000-0000-0000-000000000001", "name": "Nary Sim", "org": "Coast Live Events", "channel": "telegram", "waiting": true, "last": "Can we add a booth?", "at": "2027-02-14T10:02:00+07:00", "requests": [{ "id": "...", "code": "R1001", "name": "Coast Music Festival", "status": "submitted" }] }]
 ```
+`requests` are their proposals, the newest first. It is empty before they send one (D-78). `channel` is `telegram`, `messenger` or `email` (D-66). A staff reply goes back on the same channel. Before a Messenger or email organizer gives their name, `name` is their name on Facebook, their email address or "New organizer". A tap has `kind` `button`, and `body` is the words on the button
 
 `GET /conversations/{organizer_id}/messages`
 ```json
 [{ "id": 5, "sender": "organizer", "who": "Nary", "kind": "message", "body": "Can we add a booth?", "needs_reply": true, "delivery": "sent", "at": "2027-02-14T10:02:00+07:00" }]
 ```
+`sender` is `organizer`, `staff` or `bot`. `delivery` is `waiting`, `sent` or `failed`. A reply with `reply_to` also answers the plain chat messages before it, but not an older offer
 
 `GET /budget`
 ```json

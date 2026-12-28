@@ -7,3 +7,12 @@ select cron.schedule('run-jobs', '* * * * *', $$
     headers := jsonb_build_object('X-Cron-Secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret'))
   );
 $$);
+
+-- 3. Only when email is on (docs/CHANNELS.md). It reads the mailbox every minute, and answers every unread mail.
+select cron.schedule('poll-email', '* * * * *', $$
+  select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'backend_url') || '/api/v1/internal/poll-email',
+    headers := jsonb_build_object('X-Cron-Secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')),
+    timeout_milliseconds := 30000
+  );
+$$);

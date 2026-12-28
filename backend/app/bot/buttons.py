@@ -137,6 +137,15 @@ def upload_another_keyboard() -> list[list[dict[str, str]]]:
     ]
 
 
+def already_sent_keyboard() -> list[list[dict[str, str]]]:
+    """They ask to send a PDF, but one is already with our team."""
+    return [
+        [{"text": LABEL_UPLOAD_ANOTHER, "callback_data": PROPOSAL_UPLOAD}],
+        [{"text": LABEL_MINE, "callback_data": MENU_MINE}],
+        [{"text": LABEL_BACK_TO_MENU, "callback_data": MENU_HOME}],
+    ]
+
+
 def summary_keyboard(draft_id: str) -> list[list[dict[str, str]]]:
     """Confirm and Edit buttons on the proposal summary."""
     return [
@@ -272,3 +281,21 @@ def which_event_keyboard(requests: list[dict[str, Any]]) -> list[list[dict[str, 
     rows.append([{"text": LABEL_SOMETHING_ELSE, "callback_data": ASK_REQ_OTHER}])
     rows.append([{"text": LABEL_BACK_TO_MENU, "callback_data": MENU_HOME}])
     return rows
+
+
+# The first match counts. A longer code comes before a shorter one
+_TAPPED: tuple[tuple[str, str], ...] = (
+    (MENU_HOME, LABEL_BACK_TO_MENU), (MENU_SEND, LABEL_SEND), (MENU_MINE, LABEL_MINE), (MENU_ASK, LABEL_ASK), (PROPOSAL_UPLOAD, LABEL_UPLOAD_ANOTHER),
+    (DRAFT_CONTINUE, LABEL_CONTINUE), (DRAFT_CONFIRM_PREFIX, LABEL_CONFIRM), (DRAFT_EDIT_PREFIX, LABEL_EDIT), (DRAFT_EDIT_BACK, LABEL_BACK),
+    *((f"{EDIT_FIELD_PREFIX}{key}", label) for key, label in EDIT_FIELD_LABELS), (f"{EDIT_FIELD_PREFIX}support", LABEL_EDIT_SUPPORT), (EDIT_PKG_PREFIX, "Package price"),
+    (QUEUE_NEXT, LABEL_DO_NEXT), (QUEUE_REPLACE, LABEL_REPLACE), (QUEUE_CANCEL, LABEL_CANCEL), (QUEUE_START, "▶️ Next proposal"),
+    (OFFER_ACCEPT_PREFIX, LABEL_OFFER_ACCEPT), (OFFER_COUNTER_PREFIX, LABEL_OFFER_COUNTER), (OFFER_DECLINE_PREFIX, LABEL_OFFER_DECLINE),
+    (OFFER_YES_PREFIX, LABEL_YES_DECLINE), (OFFER_KEEP_PREFIX, LABEL_KEEP_OFFER), (COUNTER_CONFIRM_PREFIX, LABEL_CONFIRM), (COUNTER_EDIT_PREFIX, LABEL_EDIT),
+    (INFO_ANSWER_PREFIX, LABEL_ANSWER), (STILL_INTERESTED_PREFIX, LABEL_STILL_INTERESTED), (FAQ_ANSWER_PREFIX, "Common question"),
+    (ASK_REQ_OTHER, LABEL_SOMETHING_ELSE), (ASK_REQ_PREFIX, "Chose an event"), (ASK_GRAB, LABEL_ASK_GRAB),
+)
+
+
+def tapped_label(data: str) -> str:
+    """What the organizer tapped, for staff in the portal chat. A tap is saved as its callback data."""
+    return next((label for code, label in _TAPPED if data.startswith(code)), "Button")

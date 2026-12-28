@@ -21,15 +21,14 @@ def _safe_remove_buttons(chat_id: int, message_id: int | None) -> None:
             pass
 
 
-def _info_owned_by_chat(info_id: int, chat_id: int) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+def _info_owned_by(info_id: int, organizer_id: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     info = store.get_info_request_by_id(info_id)
     if not info:
         return None, None
     request = store.get_request_by_id(info["request_id"])
     if not request:
         return None, None
-    organizer = store.get_organizer_by_id(request["organizer_id"])
-    if not organizer or organizer.get("tg_chat_id") != chat_id:
+    if request["organizer_id"] != organizer_id:
         return None, None
     return info, request
 
@@ -86,7 +85,7 @@ def _handle_already_changed_or_missing(
     conversation: dict[str, Any],
     send_fn: SendFn,
 ) -> None:
-    info, request = _info_owned_by_chat(info_id, chat_id)
+    info, request = _info_owned_by(info_id, organizer_id)
     _clear_answer_if_matches(organizer_id, conversation, info_id)
     if info is not None and request is not None:
         if info.get("answered_at") is not None:
@@ -110,7 +109,7 @@ def handle_answer_button(
     send_fn: SendFn,
 ) -> None:
     """Start answering a staff question when the organizer taps '✍️ Answer'."""
-    info, request = _info_owned_by_chat(info_id, chat_id)
+    info, request = _info_owned_by(info_id, organizer_id)
     if not info or not request:
         _safe_remove_buttons(chat_id, message_id)
         send_fn(organizer_id, chat_id, messages.ANSWER_NOT_NEEDED, buttons.back_to_menu_keyboard())
@@ -164,7 +163,7 @@ def handle_answer_text(
 
     # On unexpected errors, let it propagate so step, data and the button remain for retry.
     try:
-        supabase.answer_info(info_id, chat_id, text)
+        supabase.answer_info(info_id, supabase.tapper(chat_id, organizer_id), text)
     except supabase.RuleError as err:
         if str(err) in ("already_changed", "not_found"):
             _handle_already_changed_or_missing(

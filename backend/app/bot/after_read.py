@@ -4,7 +4,7 @@ import logging
 from typing import Any
 
 from app.bot import buttons, draft_flow, handlers, messages, queue_flow, store
-from app.services import limits
+from app.services import limits, supabase
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +109,13 @@ def _on_proposal_ready(organizer_id: str, chat_id: int, file_row: dict[str, Any]
         )
         return
 
+    if chat_id is None:  # Messenger: the PDF can come before the contact details
+        organizer = store.get_organizer_by_id(organizer_id) or {}
+        if handlers._missing_contact_fields(organizer):
+            store.set_step(organizer_id, "contact")
+            handlers._repeat_contact_prompt(organizer, organizer_id, chat_id)
+            return
+
     conversation = store.get_or_create_conversation(organizer_id)
     draft_flow.show_initial_missing_or_summary(
         organizer_id,
@@ -135,6 +142,11 @@ def after_read(file_id: str) -> None:
         return
 
     chat_id = organizer["tg_chat_id"]
+    if chat_id is None and (supabase.organizer_address(organizer_id) or {}).get("channel") == "email":  # D-66
+        from app.channels import after_read as channel_after_read
+
+        channel_after_read.notify(organizer_id, file_row)
+        return
     state = file_row.get("state")
 
     if state == "failed":

@@ -1,28 +1,22 @@
-"""Choose a saved answer, or say what kind of message it is. Owner: AI1. The bot (faq_flow.py) does the rest
+"""Choose a saved answer or a label for a typed question. Owner: AI1. FS3 connects it to the bot (bot/faq_flow.py)
 
-Qwen sees only the typed message and the saved answers: no name, no request, no score, no budget. It returns a label and
-answer numbers, never text, so it can't invent an answer or promise anything. The bot sends the saved answer word for word.
-Not sure, too slow or an error means "unknown". The bot then offers to ask Grab.
+The AI only chooses. It never writes the reply: the bot sends the saved answer word for word, or the fixed text for the label.
+Only the question and the saved answers go to the AI, through ai/gateway.py (D-68). Emails and phone numbers are taken out.
+Any problem gives "unknown".
 """
 import json
 import logging
 from typing import Literal
 
-import httpx
 from pydantic import BaseModel
 
+from app.ai import gateway
 from app.ai.advice import remove_private
-from app.config import settings
 
 log = logging.getLogger(__name__)
 
-# The same model at two companies. AI_GATEWAY_API_KEY is only for testing: the free plan allows 5 messages a minute (D-65)
-VERCEL_URL = "https://ai-gateway.vercel.sh/v1/chat/completions"   # the model is AI_GATEWAY_MODEL
-OPENROUTER = ("https://openrouter.ai/api/v1/chat/completions", "qwen/qwen4-35b-a3b")
-# about 8 seconds in total, because the organizer is waiting. One try only
-TIMEOUT = httpx.Timeout(6, connect=2)
-
 Label = Literal["answered", "partly", "unknown", "offer", "decision", "other_grab", "off_topic", "about_bot"]
+UNKNOWN = {"label": "unknown", "answer_ids": []}
 
 RULES = """You sort messages for a Telegram bot. Event organizers in Cambodia use the bot to ask Grab to sponsor an event.
 You get JSON with "saved_answers" and one "message". Choose one label. You never write a reply.
@@ -43,47 +37,35 @@ Reply only with JSON, like {"label": "answered", "answer_ids": [1]}"""
 
 
 class Match(BaseModel):
-    """All that the AI may answer: a label from our list and numbers."""
     label: Label
-    answer_ids: list[int] = []   # Qwen sometimes leaves it out
+    answer_ids: list[int] = []   # small models sometimes leave it out
 
 
-def build_prompt(question: str, answers: list[dict]) -> str:
-    saved = [{k: a.get(k) or "" for k in ("id", "question", "other_words", "answer")} for a in answers]
-    return json.dumps({"saved_answers": saved, "message": remove_private({}, question)}, ensure_ascii=False)
-
-
-def _ask_qwen(prompt: str) -> str:
-    keys = settings()
-    url, model = (VERCEL_URL, keys.ai_gateway_model) if keys.ai_gateway_api_key else OPENROUTER
-    key = keys.ai_gateway_api_key or keys.openrouter_api_key
-    if not key:
-        raise RuntimeError("no key")
-    body = {"model": model, "temperature": 0, "max_tokens": 300, "reasoning": {"enabled": False},
-            "messages": [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}]}
-    if not keys.ai_gateway_api_key:
-        body["provider"] = {"data_collection": "deny"}   # only companies that do not keep the messages
-    reply = httpx.post(url, headers={"Authorization": f"Bearer {key}"}, timeout=TIMEOUT, json=body)
-    reply.raise_for_status()
-    text = reply.json()["choices"][0]["message"]["content"] or ""
-    return text[text.find("{"):text.rfind("}") + 1]   # it can put ``` around the JSON
-
-
-def check(raw: str, answers: list[dict]) -> dict:
-    """Only a label from our list and ids that exist. Anything else raises an error or becomes unknown."""
-    match = Match.model_validate_json(raw)
-    if match.label not in ("answered", "partly"):
-        return {"label": match.label, "answer_ids": []}
-    ids = list(dict.fromkeys(match.answer_ids))
-    if not ids or not set(ids) <= {a["id"] for a in answers}:
-        return {"label": "unknown", "answer_ids": []}
-    return {"label": match.label, "answer_ids": ids}
+def _read(text: str) -> Match:
+    """The model can put ``` around the JSON."""
+    return Match.model_validate_json(text[text.find("{"):text.rfind("}") + 1])
 
 
 def match_question(question: str, answers: list[dict]) -> dict:
-    """{"label": "...", "answer_ids": [...]}. It never raises an error."""
+    """`answers` are the saved bot answers: id, question, answer, other_words. Returns {"label": "...", "answer_ids": [...]}.
+
+    answer_ids is empty unless the label is answered or partly. An id that is not in `answers` gives "unknown".
+    """
+    saved = [{"id": a["id"], "question": a["question"], "answer": a.get("answer") or "", "other_words": a.get("other_words") or ""}
+             for a in answers]
+    prompt = json.dumps({"saved_answers": saved, "message": remove_private({}, question)}, ensure_ascii=False)
     try:
-        return check(_ask_qwen(build_prompt(question, answers)), answers)
-    except Exception as err:   # only the kind of error. The full text can hold the question
+        match = _read(gateway.ask(RULES, prompt))
+    except gateway.GatewayError as err:
+        log.warning("Match question: %s", err)
+        return dict(UNKNOWN)
+    except Exception as err:   # only the kind of error. The text can hold the question
         log.warning("Match question: %s", type(err).__name__)
-        return {"label": "unknown", "answer_ids": []}
+        return dict(UNKNOWN)
+    ids = list(dict.fromkeys(match.answer_ids))
+    if match.label in ("answered", "partly"):
+        valid = {int(a["id"]) for a in answers}
+        if not ids or any(i not in valid for i in ids):
+            return dict(UNKNOWN)
+        return {"label": match.label, "answer_ids": ids}
+    return {"label": match.label, "answer_ids": []}

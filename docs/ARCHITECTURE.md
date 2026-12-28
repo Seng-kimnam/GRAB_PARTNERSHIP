@@ -10,7 +10,8 @@ flowchart LR
   P -->|"every call, with a token"| API
   API --> DB[("Supabase PostgreSQL")]
   API --> R2[("Cloudflare R2<br/>private PDFs")]
-  API -->|"read the PDF once, match questions"| G["Gemini 3.5 Flash-Lite"]
+  API -->|"read the PDF once"| G["Gemini 3.5 Flash-Lite"]
+  API -->|"match questions"| V["Vercel AI Gateway"]
   API -->|"advice, no name, phone or PDF"| J["Jev through OpenRouter"]
   API -->|"online check: event, city, organization"| W["Tavily web search"]
   CR["pg_cron, every minute"] -->|"starts jobs and reminders"| API
@@ -30,7 +31,6 @@ The portal uses Supabase only to sign in. All data goes through FastAPI, and sec
 | Files | Cloudflare R2, one private bucket | PDFs |
 | Schedule | pg_cron | Jobs, reminders, closing rules |
 | Reading AI | Gemini 3.5 Flash-Lite | PDF read, picking the web results that match |
-| Question AI | Qwen 4 35B, on Vercel AI Gateway while we test, then OpenRouter | Choosing the saved answer for a typed question. It never writes a reply |
 | Advice AI | Jev 1.16 through OpenRouter, LangGraph | Advice for staff |
 | Web search | Tavily, free plan | Online check for staff |
 | Hosting | Render (backend), Vercel (frontend) | A small free program on Cloudflare is in front of the backend |
@@ -131,10 +131,10 @@ flowchart TD
   P -->|"Yes"| X["Say: we can't share that. No AI"]
   P -->|"No"| U{"About their own request?"}
   U -->|"Yes"| C["Show the status from the database. No AI"]
-  U -->|"No"| M["Gemini chooses a saved answer or a label"]
+  U -->|"No"| M["AI chooses a saved answer or a label"]
   M -->|"A saved answer fits"| B["Send the saved answer, word for word"]
   M -->|"Rides, off-topic,<br/>will you approve?"| R["Send a fixed polite answer"]
-  M -->|"Nothing fits, or Gemini is down"| E["Say: I don't know.<br/>Would you like to ask Grab?"]
+  M -->|"Nothing fits, or the AI is down"| E["Say: I don't know.<br/>Would you like to ask Grab?"]
   E -->|"Yes"| F["Staff answer in the portal chat"]
   M -->|"An offer, such as 8,000 dollars"| H{"Which request?"}
   H -->|"Our offer is open"| I["Start the counter offer steps"]
@@ -284,7 +284,7 @@ After the score, the `fact_check` job starts next to the advice and the staff al
 | When | Who |
 |---|---|
 | Before Confirm | Fixed texts in `backend/app/bot/messages.py`. No AI |
-| Answers to questions | The saved answer, word for word. Gemini only picks it |
+| Answers to questions | The saved answer, word for word. AI only picks it |
 | After Confirm: "Ask for info", or the words around a counter offer | Staff. When they tap "Write a draft", Gemini writes it. Staff type the amount, check the text and send it. Never the score |
 
 ## Money

@@ -18,7 +18,8 @@ One page. Read this before every task.
 ## Models
 | Job | Model |
 |---|---|
-| Read the PDF, match questions | Gemini 3.5 Flash-Lite |
+| Read the PDF | Gemini 3.5 Flash-Lite |
+| Match typed questions on Telegram and Messenger | The model in `AI_GATEWAY_MODEL`, through the Vercel AI Gateway |
 | Advice for staff | Jev 1.16, through OpenRouter. LangGraph runs the steps |
 | Online check, after Confirm | Tavily searches the web, Gemini 3.5 Flash-Lite picks the results that match |
 | Draft for "Ask for info" or a counter offer, only when staff tap "Write a draft" (later) | Gemini 3.5 Flash-Lite |

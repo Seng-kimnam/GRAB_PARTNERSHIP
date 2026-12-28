@@ -8,14 +8,17 @@ import { Field } from "@/components/Field";
 import { Facts } from "@/components/Facts";
 import { NextStep } from "@/components/NextStep";
 import { Empty, Failed, Loading } from "@/components/PageState";
+import { OnlineCheck, type OnlineCheckData } from "@/components/OnlineCheck";
 import { PackageChoice } from "@/components/PackageChoice";
+import { ProposalPdfButton } from "@/components/ProposalPdfButton";
 import { RequestColumns, RequestTicket } from "@/components/RequestTicket";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, api, approve, approveCounter, askInfo, counterOffer, decline, keepOffer } from "@/lib/api";
+import { ApiError, api, approve, approveCounter, askInfo, counterOffer, decline, keepOffer, writeDraft } from "@/lib/api";
 import { day, money } from "@/lib/format";
 import { notify } from "@/lib/notifications";
+import { loadStaff, type StaffRole } from "@/lib/staff";
 import type { Status } from "@/lib/status";
 
 // Change this to false when GET /requests/{id} is ready.
@@ -36,6 +39,7 @@ type RequestDetail = {
   asked: number;
   note: string;
   packages: { id: number; name: string; amount: number; includes: string }[];
+  same_pdf: { id: string; code: string }[];
   rival_app: string | null;
   // null until the score job has run
   score: number | null;
@@ -44,6 +48,7 @@ type RequestDetail = {
   weights: Record<ScorePart, number> | null;
   rule_checks: { rule: string; ok: boolean; text: string }[] | null;
   advice: AdviceData | null;
+  fact_check: OnlineCheckData | null;
   offer: { id: string; amount: number; includes: string; status: string; ends_at: string } | null;
   organizer_said: { kind: string; text: string } | null;
   organizer: { id: string; name: string; org: string };
@@ -68,6 +73,7 @@ const SAMPLE_REQUEST: RequestDetail = {
     { id: 11, name: "Gold", amount: 10000, includes: "Main stage logo and booth" },
     { id: 12, name: "Silver", amount: 5000, includes: "Banner logo" },
   ],
+  same_pdf: [],
   rival_app: null,
   score: 82,
   score_parts: { audience_fit: 27, mobility_demand: 15, measurable_value: 20, brand_visibility: 20 },
@@ -84,6 +90,7 @@ const SAMPLE_REQUEST: RequestDetail = {
     { rule: "event_type", ok: true, text: "Event type: Festival" },
   ],
   advice: { suggestion: "approve", sure: true, reasons: ["The audience is a good fit", "It gives reach and ride estimates", "Grab is easy to see at the event"] },
+  fact_check: null,
   offer: null,
   organizer_said: null,
   organizer: { id: "2a000000-0000-0000-0000-000000000001", name: "Nary Sim", org: "Coast Live Events" },
@@ -201,7 +208,31 @@ function DecisionActions({
   );
 }
 
-function DecisionForms({ activeAction, busy, error, onSubmit, onCancel }: {
+/** AI writes the words only when staff tap this. Staff check them and send them. Nothing is sent here (D-55). */
+function WriteDraft({ requestId, kind, text, onText }: { requestId: string; kind: "info" | "counter"; text: string; onText: (text: string) => void }) {
+  const [writing, setWriting] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function write() {
+    setWriting(true);
+    setFailed(false);
+    const draft = await writeDraft(requestId, kind).catch(() => ({ text: null }));
+    if (draft.text) onText(draft.text);
+    else setFailed(true);
+    setWriting(false);
+  }
+
+  return (
+    <div className="grid justify-items-start gap-1.5">
+      {/* only for an empty box, so it never replaces what staff wrote */}
+      <Button type="button" variant="outline" disabled={writing || text.trim().length > 0} onClick={() => void write()}>{writing ? "Writing…" : "Write a draft"}</Button>
+      {failed && text.trim().length === 0 && <p role="status" className="text-sm text-muted-foreground">Please write it yourself.</p>}
+    </div>
+  );
+}
+
+function DecisionForms({ requestId, activeAction, busy, error, onSubmit, onCancel }: {
+  requestId: string;
   activeAction?: ActionName;
   busy: boolean;
   error?: string;
@@ -225,6 +256,7 @@ function DecisionForms({ activeAction, busy, error, onSubmit, onCancel }: {
           <Field label="Amount, in USD" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ""))} placeholder="4000" error={amount && !/^\d+$/.test(amount) ? "Enter a whole number, like 4000." : undefined} />
           <label className="grid gap-1.5 text-xs text-muted-foreground" htmlFor="counter-includes">What it includes</label>
           <Textarea id="counter-includes" className="min-h-20" value={includes} onChange={(event) => setIncludes(event.target.value)} placeholder="Banner logo and promo codes" />
+          <WriteDraft requestId={requestId} kind="counter" text={includes} onText={setIncludes} />
           {includes.trim().length === 0 && amount !== "" && <p className="text-sm font-semibold text-danger">Tell the organizer what is included.</p>}
           <Button type="button" size="lg" className="h-auto min-h-12 w-full py-2.5 whitespace-normal text-center sm:min-h-11" disabled={!valid} onClick={() => setPreview(true)}>Preview counter offer</Button>
         </> : <>
@@ -242,6 +274,7 @@ function DecisionForms({ activeAction, busy, error, onSubmit, onCancel }: {
       <h3 className="font-bold">Ask for info</h3>
       <label className="grid gap-1.5 text-xs text-muted-foreground" htmlFor="info-question">Question for the organizer</label>
       <Textarea id="info-question" className="min-h-20" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Which audience estimate is confirmed?" />
+      <WriteDraft requestId={requestId} kind="info" text={question} onText={setQuestion} />
       {question.trim().length === 0 && <p className="text-sm text-muted-foreground">Write one clear question.</p>}
       <Button type="button" size="lg" className="h-auto min-h-12 w-full py-2.5 whitespace-normal text-center sm:min-h-11" disabled={busy || question.trim().length === 0} onClick={() => onSubmit("info", question.trim())}>{busy ? "Sending…" : "Send question"}</Button>
       {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
@@ -330,6 +363,7 @@ async function loadRequest(id: string) {
 
 export function RequestDetailPage({ id }: { id: string }) {
   const [request, setRequest] = useState<RequestDetail>();
+  const [role, setRole] = useState<StaffRole>();
   const [selectedPackage, setSelectedPackage] = useState<number>();
   const [approving, setApproving] = useState(false);
   const [approvalError, setApprovalError] = useState<string>();
@@ -360,6 +394,7 @@ export function RequestDetailPage({ id }: { id: string }) {
       }
       notify.dismiss(loadingId);
       notify.success("Request approved successfully.");
+      setRetryKey((key) => key + 1);
     } catch (error) {
       notify.dismiss(loadingId);
       const message = actionError(error, "We couldn’t approve this request. Please try again.");
@@ -396,9 +431,10 @@ export function RequestDetailPage({ id }: { id: string }) {
 
   useEffect(() => {
     let active = true;
-    loadRequest(id)
-      .then((next) => {
+    Promise.all([loadRequest(id), loadStaff()])
+      .then(([next, staff]) => {
         if (!active) return;
+        setRole(staff.role);
         setRequest(next);
         setFailedKey(undefined);
         setLoadedKey(requestKey);
@@ -442,8 +478,20 @@ export function RequestDetailPage({ id }: { id: string }) {
               <section className="grid justify-items-start gap-2">
                 <h2 className="font-bold">Event</h2>
                 <p>{request.type} at {request.venue}, {request.city}</p>
-                <Button type="button" variant="outline">Open proposal PDF</Button>
+                <ProposalPdfButton requestId={request.id} />
               </section>
+              {request.same_pdf.length > 0 && (
+                <section className="grid gap-1.5 rounded-lg border border-highlight p-4">
+                  <h2 className="font-bold">This PDF was sent more than once</h2>
+                  <p>
+                    This PDF is also in{" "}
+                    {request.same_pdf.map((other, index) => (
+                      <span key={other.id}>{index > 0 && ", "}<Link href={`/requests/${other.id}`} className="font-semibold text-info hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">{other.code}</Link></span>
+                    ))}
+                    . Please check it before you decide.
+                  </p>
+                </section>
+              )}
               {request.rule_checks && <Rules checks={request.rule_checks} />}
               <ScoreDetails request={request} />
               {request.rival_app && (
@@ -453,6 +501,7 @@ export function RequestDetailPage({ id }: { id: string }) {
                 </section>
               )}
               <Advice advice={request.advice} />
+              <OnlineCheck check={request.fact_check} />
               <section className="grid gap-1.5">
                 <h2 className="font-bold">Organizer</h2>
                 <p>{request.organizer.name}</p>
@@ -465,7 +514,7 @@ export function RequestDetailPage({ id }: { id: string }) {
               <DecisionCard>
                 {request.organizer_said && <OrganizerSaid label="Organizer wrote in chat:">{request.organizer_said.text}</OrganizerSaid>}
                 {request.agreed && <OrganizerSaid label={`Agreed by ${request.agreed.by}:`}>{request.agreed.includes}</OrganizerSaid>}
-                <DecisionActions
+                {role !== "reviewer" && ACTIONS[request.status].length > 0 ? <p className="text-muted-foreground">Only a reviewer can decide. You can read everything here.</p> : <DecisionActions
                   request={request}
                   selectedPackage={selectedPackage}
                   approving={approving}
@@ -480,8 +529,9 @@ export function RequestDetailPage({ id }: { id: string }) {
                     setActiveAction(action);
                     setActionErrorMessage(undefined);
                   }}
-                />
+                />}
                 <DecisionForms
+                  requestId={request.id}
                   activeAction={activeAction}
                   busy={actionBusy}
                   error={actionErrorMessage}

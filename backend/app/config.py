@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")  # an empty line means the default below
 
     telegram_bot_token: str = Field(min_length=1)
     telegram_webhook_secret: str = Field(min_length=16)
@@ -32,10 +32,27 @@ class Settings(BaseSettings):
     r2_secret_access_key: str = ""
     r2_bucket: str = ""
     gemini_api_key: str = ""
-    openrouter_api_key: str = ""  # Jev, for the advice. Also Qwen, for typed questions, when ai_gateway_api_key is empty
-    ai_gateway_api_key: str = ""  # Qwen while we test (D-65). Never on Render
-    ai_gateway_model: str = "alibaba/qwen4-35b-a3b"  # the model name on Vercel AI Gateway
+    openrouter_api_key: str = ""  # Jev, for the advice
+    # Vercel AI Gateway, only for the Telegram and Messenger chat (D-68). Without the key, the chat has no AI
+    ai_gateway_api_key: str = ""
+    ai_gateway_model: str = "alibaba/qwen4-35b-a3b"  # the model id from vercel.com/ai-gateway/models
     tavily_api_key: str = ""  # the online check. Free plan, never add a card
+
+    # Facebook Messenger (D-66). Empty turns Messenger off
+    messenger_verify_token: str = ""  # you choose it, and type the same text in the Meta app
+    messenger_app_secret: str = ""    # Meta app > Settings > Basic. Checks that Meta sent the message
+    messenger_page_token: str = ""    # Meta app > Messenger > page access token
+    messenger_graph_version: str = "v23.0"
+
+    # Email (D-66). Empty email_address turns email off
+    email_address: str = ""
+    email_password: str = ""          # an app password, never the normal one
+    email_imap_host: str = "imap.gmail.com"
+    email_smtp_host: str = "smtp.gmail.com"
+    email_smtp_port: int = 465
+    # Replies go through Brevo's web API, because Render blocks mail ports. Empty uses SMTP, only on your computer
+    brevo_api_key: str = ""
+    email_sender_name: str = "Event Partner"
 
 
 @lru_cache

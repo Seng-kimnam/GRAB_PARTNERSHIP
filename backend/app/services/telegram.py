@@ -145,8 +145,10 @@ def send_buttons(chat_id: int, text: str, buttons: list[list[dict[str, str]]]) -
     return _extract_message_id(result)
 
 
-def remove_buttons(chat_id: int, message_id: int) -> None:
+def remove_buttons(chat_id: int | None, message_id: int) -> None:
     """Remove the inline keyboard from a previously sent message."""
+    if chat_id is None:  # a Messenger organizer (D-69). Facebook can't take a button away, so an old tap is checked instead
+        return
     try:
         _api_call(
             "editMessageReplyMarkup",

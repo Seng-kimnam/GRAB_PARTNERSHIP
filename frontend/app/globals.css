@@ -28,6 +28,11 @@
   --sidebar: #f4f6f4;
   --selected: #e2f3e4;
   --selected-foreground: #1f5a2a;
+  --staff: #2b7a3a;
+  --staff-foreground: #ffffff;
+  --telegram: #26a5e4;
+  --messenger: #0866ff;
+  --gmail: #ea4335;
   --highlight: #f5a524;
   --info: #1b5a9e;
   --info-soft: #e3edf9;
@@ -85,6 +90,11 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
+  --color-staff: var(--staff);
+  --color-staff-foreground: var(--staff-foreground);
+  --color-telegram: var(--telegram);
+  --color-messenger: var(--messenger);
+  --color-gmail: var(--gmail);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);

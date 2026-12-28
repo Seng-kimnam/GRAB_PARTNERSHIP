@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.ai import draft_message
 from app.models.requests import ApproveCounterIn, ApproveIn, AskIn, DeclineIn, DraftIn, OfferIn
-from app.security import Staff, current_staff
+from app.security import Staff, current_staff, reviewer_only
 from app.services import supabase, views
 
 router = APIRouter(prefix="/requests", tags=["requests"])
@@ -33,34 +33,34 @@ def request_detail(request_id: UUID, _: Staff = Depends(current_staff)) -> dict:
 
 
 @router.post("/{request_id}/approve")
-def approve(request_id: UUID, body: ApproveIn, staff: Staff = Depends(current_staff)) -> dict:
+def approve(request_id: UUID, body: ApproveIn, staff: Staff = Depends(reviewer_only)) -> dict:
     return {"amount": _run(supabase.approve, str(request_id), staff.user_id, body.package_id)}
 
 
 @router.post("/{request_id}/approve-counter")
-def approve_counter(request_id: UUID, body: ApproveCounterIn, staff: Staff = Depends(current_staff)) -> dict:
+def approve_counter(request_id: UUID, body: ApproveCounterIn, staff: Staff = Depends(reviewer_only)) -> dict:
     return {"amount": _run(supabase.approve_counter, str(request_id), staff.user_id, str(body.offer_id))}
 
 
 @router.post("/{request_id}/offers")
-def counter_offer(request_id: UUID, body: OfferIn, staff: Staff = Depends(current_staff)) -> dict:
+def counter_offer(request_id: UUID, body: OfferIn, staff: Staff = Depends(reviewer_only)) -> dict:
     if body.amount == 0 and not body.includes:
         raise HTTPException(422, "Write what is included.")
     return {"offer_id": _run(supabase.send_offer, str(request_id), staff.user_id, body.amount, body.includes)}
 
 
 @router.post("/{request_id}/offers/keep")
-def keep_offer(request_id: UUID, staff: Staff = Depends(current_staff)) -> dict:
+def keep_offer(request_id: UUID, staff: Staff = Depends(reviewer_only)) -> dict:
     return {"offer_id": _run(supabase.send_offer, str(request_id), staff.user_id, None, None, True)}
 
 
 @router.post("/{request_id}/ask")
-def ask(request_id: UUID, body: AskIn, staff: Staff = Depends(current_staff)) -> dict:
+def ask(request_id: UUID, body: AskIn, staff: Staff = Depends(reviewer_only)) -> dict:
     return {"info_id": _run(supabase.ask_info, str(request_id), staff.user_id, body.question)}
 
 
 @router.post("/{request_id}/draft")
-def write_draft(request_id: UUID, body: DraftIn, _: Staff = Depends(current_staff)) -> dict:
+def write_draft(request_id: UUID, body: DraftIn, _: Staff = Depends(reviewer_only)) -> dict:
     """Gemini writes the words for Ask for info or a counter offer. Nothing is saved or sent.
 
     `text` is null when there is no good draft: the portal shows "Please write it yourself". Never an amount or the score.
@@ -72,6 +72,6 @@ def write_draft(request_id: UUID, body: DraftIn, _: Staff = Depends(current_staf
 
 
 @router.post("/{request_id}/decline")
-def decline(request_id: UUID, body: DeclineIn, staff: Staff = Depends(current_staff)) -> dict:
+def decline(request_id: UUID, body: DeclineIn, staff: Staff = Depends(reviewer_only)) -> dict:
     _run(supabase.decline, str(request_id), staff.user_id, body.reason)
     return {"ok": True}

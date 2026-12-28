@@ -3,11 +3,15 @@
 import { useState } from "react";
 import { Advice } from "@/components/Advice";
 import { AppShell } from "@/components/AppShell";
+import { ChannelBadge, ChannelTabs, type Channel } from "@/components/ChannelTabs";
 import { DecisionCard, OrganizerSaid } from "@/components/DecisionCard";
 import { Facts } from "@/components/Facts";
 import { Field } from "@/components/Field";
 import { Message } from "@/components/Message";
+import { ChatProposals } from "@/components/ChatProposals";
+import { ReplyBox } from "@/components/ReplyBox";
 import { NextStep } from "@/components/NextStep";
+import { OnlineCheck } from "@/components/OnlineCheck";
 import { PackageChoice } from "@/components/PackageChoice";
 import { Empty, Failed, Loading } from "@/components/PageState";
 import { PageTitle } from "@/components/PageTitle";
@@ -36,6 +40,7 @@ const PACKAGES = [
 export function Examples() {
   const [tab, setTab] = useState<Status | "all">("all");
   const [pack, setPack] = useState<number>();
+  const [channel, setChannel] = useState<Channel | "all">("all");
   return (
     <AppShell name="Dara Kim" waiting={2} onSignOut={() => {}}>
       <div className="grid gap-12">
@@ -44,6 +49,13 @@ export function Examples() {
           <div className="grid gap-4">
             <StatusTabs counts={COUNTS} value={tab} onChange={setTab} />
             <RequestList requests={REQUESTS.filter((r) => tab === "all" || r.status === tab)} />
+          </div>
+        </section>
+        <section>
+          <PageTitle>Chat channels</PageTitle>
+          <div className="grid gap-4">
+            <ChannelTabs counts={{ telegram: 4, messenger: 2, email: 1 }} value={channel} onChange={setChannel} />
+            <div className="flex flex-wrap gap-4"><ChannelBadge channel="telegram" /><ChannelBadge channel="messenger" /><ChannelBadge channel="email" /></div>
           </div>
         </section>
         <RequestTicket score={84}>
@@ -56,6 +68,8 @@ export function Examples() {
               <Advice advice={{ suggestion: "approve", sure: true, reasons: ["Warning: misses a rule: people", "Warning: possible brand risk", "The audience is a good fit"] }} />
               <Advice advice={{ suggestion: "info", sure: false, reasons: ["Warning: the numbers may not add up"] }} />
               <Advice advice={null} />
+              <OnlineCheck check={{ event: { found: true, links: [{ title: "Angkor Night Run 2027", url: "https://example.com/angkor-night-run" }] }, organization: { found: false, links: [] }, checked_at: "2027-02-13T09:01:00+07:00" }} />
+              <OnlineCheck check={null} />
             </>}
             decision={<DecisionCard>
               <OrganizerSaid label="Vannak wrote in chat:">Can you give us $8,000 instead?</OrganizerSaid>
@@ -74,7 +88,7 @@ export function Examples() {
             <Button variant="destructive">Decline and send the reason</Button>
           </div>
         </section>
-        <section className="grid gap-3"><h2 className="font-bold">Chat</h2><Message from="organizer" who="Malis" time="10:02" needsReply>Can we add a second booth near the main stage?</Message><Message from="staff" who="Dara" time="10:05">Yes, we can.</Message></section>
+        <section className="grid gap-3"><h2 className="font-bold">Chat</h2><ChatProposals proposals={[{ id: "7c1e0000-0000-0000-0000-000000000001", code: "R1001", name: "Coast Music Festival", status: "submitted" }]} /><Message from="organizer" who="Malis" time="10:02" needsReply>Can we add a second booth near the main stage?</Message><Message from="bot" who="Bot" time="10:03" delivery="sent">Our team will reply here.</Message><Message from="staff" who="Dara" time="10:05" delivery="waiting">Yes, we can.</Message><Message from="staff" who="Dara" time="10:06" delivery="failed">See you there.</Message><ReplyBox channelName="Messenger" onSend={async () => {}} /></section>
         <section className="grid gap-3"><h2 className="font-bold">Loading, empty and error</h2><Loading /><Empty>No requests yet. New proposals from Telegram will appear here.</Empty><Failed onRetry={() => {}}>We can’t load the requests. Please check your internet.</Failed></section>
       </div>
     </AppShell>
