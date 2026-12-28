@@ -238,6 +238,28 @@ def test_parse_marks_robots_and_untrusted_senders(on):
     assert not mailbox.parse(_mail(headers=passed)).not_trusted
 
 
+@pytest.mark.parametrize("sender", [
+    "newsletter@lifecycle.example.com", "news@example.com", "no-reply-billing@example.com", "do_not_reply@example.com",
+    "research@newsletter.example.com",
+    "info_at_mail_shop_com_x1_ea15@privaterelay.appleid.com"])
+def test_newsletters_get_no_chat_and_no_answer(world, sender):
+    db, sent = world
+    assert email_flow.handle(mailbox.parse(_mail(sender=sender, pdfs=()))) == "skipped"
+    assert sent == [] and not db.tables.get("organizers")
+
+
+def test_bulk_mail_from_a_normal_address_gets_no_answer(world):
+    _, sent = world
+    assert email_flow.handle(mailbox.parse(_mail(sender="team@example.com", headers={"Feedback-ID": "1:2:3:x"}))) == "skipped"
+    assert sent == []
+
+
+@pytest.mark.parametrize("sender", ["dara@example.org", "info@example.org", "newsom@example.org", "events.team@example.org",
+                                    "x7k2p9@privaterelay.appleid.com"])
+def test_people_are_not_robots(on, sender):
+    assert not mailbox.parse(_mail(sender=sender)).automatic
+
+
 def test_email_pdf_is_saved_and_answered_in_the_same_thread(world, monkeypatch):
     db, sent = world
     threads = []

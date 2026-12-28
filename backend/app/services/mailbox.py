@@ -63,15 +63,25 @@ def _trust_failed(msg) -> bool:
     return "dkim=pass" not in text and "spf=pass" not in text
 
 
+# Mail that a company sends to many people. A person never writes from these
+_ROBOT_NAME = re.compile(r"(?:.*[._+-])?(?:no[._-]?reply|do[._-]?not[._-]?reply|newsletters?|news|mailer|mailer-daemon|postmaster|bounces?"
+                         r"|notifications?|notify|marketing|promo(?:tions?)?|updates?|alerts?)(?:[._+-].*)?")
+_BULK_HEADERS = ("List-Id", "List-Unsubscribe", "List-Unsubscribe-Post", "Feedback-ID", "X-Autoreply", "X-Autorespond",
+                 "X-Campaign", "X-CampaignID", "X-SG-EID", "X-Mailgun-Sid", "X-SES-Outgoing")
+
+
 def _is_automatic(msg, sender: str) -> bool:
     if str(msg.get("Auto-Submitted", "no")).lower() != "no":
         return True
     if str(msg.get("Precedence", "")).lower() in ("bulk", "list", "junk"):
         return True
-    if msg.get("List-Id") or msg.get("List-Unsubscribe") or msg.get("X-Autoreply") or msg.get("X-Autorespond"):
+    if any(msg.get(name) for name in _BULK_HEADERS):
         return True
-    local = sender.split("@", 1)[0]
-    return local in ("mailer-daemon", "postmaster", "noreply", "no-reply") or sender == settings().email_address.lower()
+    local, _, domain = sender.partition("@")
+    # Apple hides the real address of a company like this: news_at_shop_com_x1@privaterelay.appleid.com
+    relayed = domain == "privaterelay.appleid.com" and "_at_" in local
+    news_domain = domain.startswith(("newsletter.", "newsletters.", "news.", "marketing."))
+    return relayed or news_domain or bool(_ROBOT_NAME.fullmatch(local)) or sender == settings().email_address.lower()
 
 
 # A reply holds our older mail again. Each mail app marks the start in its own way ---------------
