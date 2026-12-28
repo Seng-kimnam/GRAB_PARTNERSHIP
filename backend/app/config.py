@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     r2_bucket: str = ""
     gemini_api_key: str = ""
     openrouter_api_key: str = ""  # Jev, for the advice
+    tavily_api_key: str = ""  # the online check. Free plan, never add a card
 
 
 @lru_cache

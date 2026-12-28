@@ -4,6 +4,7 @@ import {PGlite} from '@electric-sql/pglite';import fs from 'fs';const d=new PGli
 await d.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);`);
 try{await d.exec(fs.readFileSync('./../migrations/001_init.sql','utf8'));}catch(e){console.log(e.message,e.position,fs.readFileSync('./../migrations/001_init.sql','utf8').slice(e.position-120,+e.position+80));process.exit()}
 await d.exec(fs.readFileSync('./../migrations/002_ai_rules.sql','utf8'));
+await d.exec(fs.readFileSync('./../migrations/003_fact_check.sql','utf8'));
 const u=n=>`00000000-0000-0000-0000-00000000000${n}`,q=async s=>(await d.query(s)).rows,v=async s=>Object.values((await q(s))[0])[0];
 let ok=0,bad=0;const F=async(n,s,want)=>{let r;try{r=await v(s);}catch(e){r=e.message}const g=want instanceof RegExp?want.test(String(r)):String(r)==String(want);g?ok++:(bad++,console.log('FAIL',n,'=>',r,'| wanted',want));};
 const D=u(1),OFF=u(4);
@@ -54,5 +55,8 @@ await F('advice saved',`update requests set advice='{"suggestion":"counter","rea
 await F('rules version',`select max(version) from rules_versions`,2);await F('25 cities',`select cardinality(cities) from rules_versions where version=2`,25);await F('event types',`select 'Sports'=any(event_types) from rules_versions where version=2`,true);await F('half the people',`select reach_percent from rules_versions where version=2`,50);await F('version 1 keeps its cities',`select cardinality(cities) from rules_versions where version=1`,4);
 await F('bad weights',`insert into rules_versions(audience_fit) values(50)`,/check/);await F('answers',`select count(*) from bot_answers`,12);await F('open tables',`select count(*) from pg_tables where schemaname='public' and not rowsecurity`,0);
 await d.exec(`create table later(id int)`);await d.exec('set role anon');await F('anon',`select count(*) from requests`,/permission denied/);await F('anon later table',`select count(*) from later`,/permission denied/);await F('anon fn',`select budget_left()`,/permission denied/);await d.exec('reset role;set role service_role');await F('backend',`select count(*)>0 from requests`,'true');await F('backend fn',`select close_due()`,0);
+// 003: the online check
+await F('fact_check job',`insert into processing_jobs(kind,unique_key) values('fact_check','fact_check:x') returning kind`,'fact_check');await F('other kinds still refused',`insert into processing_jobs(kind,unique_key) values('nope','nope:x')`,/check/);
+await F('fact_check column',`update requests set fact_check='{"event":{"found":false,"links":[]}}' where id=(select id from requests limit 1) returning fact_check->'event'->>'found'`,'false');await F('fact_check step',`insert into ai_runs(step,model,prompt_version,ok) values('fact_check','m','1',true) returning step`,'fact_check');
 await d.exec('reset role');console.log(ok,'ok',bad,'bad','| tables',await v(`select count(*) from pg_tables where schemaname='public' and tablename<>'later'`),'functions',await v(`select count(*) from pg_proc where pronamespace='public'::regnamespace`));
 if (bad) process.exit(1);
