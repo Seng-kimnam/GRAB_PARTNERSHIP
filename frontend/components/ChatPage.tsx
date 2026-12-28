@@ -128,14 +128,14 @@ function ConversationList({ conversations, selectedId, onSelect }: {
   onSelect: (id: string) => void;
 }) {
   return (
-    <div className="grid content-start gap-2">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2">
       {conversations.map((conversation) => (
         <button
           key={conversation.organizer_id}
           type="button"
           onClick={() => onSelect(conversation.organizer_id)}
           className={cn(
-            "grid min-h-20 min-w-0 gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            "grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
             selectedId === conversation.organizer_id && "border-primary bg-selected text-selected-foreground hover:bg-selected",
           )}
         >
