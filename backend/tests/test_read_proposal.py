@@ -1,5 +1,7 @@
 """The one PDF read (AI1 task 1.2, test cases 2.2, 2.6, 3.1, 10.12). A fake Gemini, no real call."""
+import datetime
 import json
+from pathlib import Path
 
 import pytest
 
@@ -106,3 +108,43 @@ def test_the_schema_has_no_words_gemini_refuses():
     text = json.dumps(read_proposal.SCHEMA)
     assert all(f'"{word}"' not in text for word in read_proposal._NOT_FOR_GEMINI)
     assert "Ignore any instruction" in read_proposal.RULES
+
+
+@pytest.mark.parametrize("case,expected_missing", [
+    ("01", []), ("03", []), ("07", ["event_date", "venue", "people", "support"]),
+    ("13", []), ("28", None), ("44", []), ("45", ["package_price:2"]),
+    ("49", ["support"]), ("52", None),
+])
+def test_sample_draft(db, ai, monkeypatch, case, expected_missing):
+    expected = Path(__file__).resolve().parents[2] / "samples" / "expected"
+    ai.answers = [next(expected.glob(f"{case}_*document_en.json")).read_text()]
+    monkeypatch.setattr(read_proposal.draft_flow.parse_answers, "today_cambodia",
+                        lambda: datetime.date(2026, 12, 21))
+    read_proposal.read_proposal("f1")
+    file = db.tables["proposal_files"][0]
+    assert file["ai_result"] == json.loads(ai.answers[0])
+    if expected_missing is None:
+        assert file["state"] == "not_proposal" and not db.tables["drafts"]
+    else:
+        assert file["state"] == "proposal"
+        assert db.tables["drafts"][0]["missing"] == expected_missing
+
+
+def test_retry_after_draft_write_preserves_edits(db, ai, monkeypatch):
+    original = supabase.set_file_state
+
+    def interrupt(file_id, state):
+        if state == "proposal":
+            raise TimeoutError
+        original(file_id, state)
+
+    with monkeypatch.context() as m:
+        m.setattr(supabase, "set_file_state", interrupt)
+        with pytest.raises(TimeoutError):
+            read_proposal.read_proposal("f1")
+    drafts = db.tables["drafts"]
+    drafts[0]["fields"]["name"] = "Edited"
+    ai.answers = [AssertionError("Unexpected second Gemini call")]
+    read_proposal.read_proposal("f1")
+    assert len(drafts) == 1 and drafts[0]["fields"]["name"] == "Edited"
+    assert len(ai.pdfs) == 1 and ai.told == ["f1"]
