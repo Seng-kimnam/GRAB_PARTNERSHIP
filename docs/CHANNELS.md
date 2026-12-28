@@ -3,7 +3,7 @@
 Organizers can send a proposal by Telegram, Facebook Messenger or email. All three go into the same tables, so staff see one inbox in the portal. Messenger and email stay off until their keys are in Render.
 
 ## How it works
-1. Each channel gets a message. Messenger calls `POST /api/v1/webhooks/messenger`. Email is read from the mailbox every minute (`POST /api/v1/internal/poll-email`, or `scripts/poll_email.py` on your computer).
+1. Each channel gets a message. Messenger calls `POST /api/v1/webhooks/messenger`. Email is read from the mailbox every 30 seconds (`POST /api/v1/internal/poll-email`, or `scripts/poll_email.py` on your computer).
 2. The channel finds or makes the organizer: `organizers.channel` is `messenger` or `email`, with `fb_psid` or `email`. `channel_updates` stops the same message twice.
 3. The shared step `backend/app/channels/intake.py` does the same as Telegram: check the PDF and the daily limits, save it in R2, add a `proposal_files` row, queue one `read_proposal` job, and reply "Reading your proposal".
 4. **Messenger uses the Telegram steps and buttons (D-69).** `channels/messenger_flow.py` turns each message or tap into Telegram's format, and `bot/handlers.py` does the rest. A PDF can come before the contact details. "I want to send my pdf" always works, also after a staff message (D-71).

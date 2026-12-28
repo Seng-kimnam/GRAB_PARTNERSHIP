@@ -47,7 +47,7 @@ def handle(mail: mailbox.Mail) -> str:
 
 
 def poll(since: datetime | None = None, sender: str | None = None, handled: set[bytes] | None = None) -> int:
-    """Called every minute. Returns how many mails it handled. since, sender and handled are for a test: see mailbox.fetch_new."""
+    """Called every 30 seconds. Returns how many mails it handled. since, sender and handled are for a test: see mailbox.fetch_new."""
     if not mailbox.is_on():
         return 0
     try:
