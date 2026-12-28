@@ -845,3 +845,17 @@ def test_no_filename_logged_during_queue_flow(monkeypatch, caplog):
     assert secret_name not in caplog.text
     assert "Sophea" not in caplog.text
     assert "012345678" not in caplog.text
+
+
+def test_a_pdf_before_the_contact_details_is_not_called_a_wrong_file(monkeypatch):
+    fake_db, fake_tg, fake_storage = _wire_env(monkeypatch)
+    org = _seed_organizer(fake_db)
+    org_row = next(o for o in fake_db.tables["organizers"] if o["id"] == org["id"])
+    org_row.update(contact_name=None, org_name=None, phone=None)
+    fake_db.tables["conversations"][0]["step"] = "contact"
+
+    handlers.handle(_doc_update(111, "Night Run.pdf", "tg1", msg_id=10))
+    assert [m["text"] for m in fake_tg.sent[-2:]] == [messages.PDF_AFTER_CONTACT, messages.CONTACT]
+    handlers.handle(_doc_update(111, "photo.png", "tg2", mime_type="image/png", msg_id=11))
+    assert [m["text"] for m in fake_tg.sent[-2:]] == [messages.NOT_PDF, messages.CONTACT]
+    assert fake_storage.saved == {}

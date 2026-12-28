@@ -402,6 +402,14 @@ def _is_file_message(message: dict[str, Any]) -> bool:
     return isinstance(message.get("document"), dict) or any(message.get(k) for k in _NON_DOC_MEDIA_KEYS)
 
 
+def _looks_like_pdf(doc: Any) -> bool:
+    if not isinstance(doc, dict):
+        return False
+    mime_type = doc.get("mime_type")
+    mime_lower = mime_type.strip().lower() if isinstance(mime_type, str) else ""
+    return mime_lower == "application/pdf" or queue_flow.clean_file_name(doc.get("file_name")).lower().endswith(".pdf")
+
+
 def _validate_doc_and_limits(
     organizer_id: str,
     chat_id: int,
@@ -416,10 +424,8 @@ def _validate_doc_and_limits(
         _send_reply(organizer_id, chat_id, messages.NOT_PDF, markup)
         return None
 
-    mime_type = doc.get("mime_type")
-    mime_lower = mime_type.strip().lower() if isinstance(mime_type, str) else ""
     file_name = queue_flow.clean_file_name(doc.get("file_name"))
-    if mime_lower != "application/pdf" and not file_name.lower().endswith(".pdf"):
+    if not _looks_like_pdf(doc):
         _send_reply(organizer_id, chat_id, messages.NOT_PDF, markup)
         return None
 
@@ -518,7 +524,8 @@ def _handle_file(
     if step == "contact" and not pdf_first:
         if media_group_id and not store.try_mark_contact_group_sent(organizer_id, media_group_id):
             return
-        _repeat_or_back(organizer, conversation, chat_id, messages.TOO_BIG if oversize else messages.NOT_PDF)
+        notice = messages.TOO_BIG if oversize else messages.PDF_AFTER_CONTACT if _looks_like_pdf(doc) else messages.NOT_PDF
+        _repeat_or_back(organizer, conversation, chat_id, notice)
         return
 
     if _missing_contact_fields(organizer) and not pdf_first:
