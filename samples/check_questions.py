@@ -1,5 +1,5 @@
 """Sends samples/questions.json to the real Qwen and prints what is wrong. Not in the tests.
-With VERCEL_AI it takes about 11 minutes, because the free plan allows 5 requests a minute. With OpenRouter it costs less than 1 cent.
+With AI_GATEWAY_API_KEY it takes about 11 minutes, because the free plan allows 5 requests a minute. With OpenRouter it costs less than 1 cent.
 
 Run it from backend/:  .venv/bin/python ../samples/check_questions.py
 Each line of the file: the message, the labels that are right, the saved answers it needs, and "trick" for a false order.
@@ -38,7 +38,7 @@ def main() -> None:
         right[kind] += ok
         if not ok:
             print(f"WRONG  {message}\n       got {result}, right is {labels} {ids}", flush=True)
-        time.sleep(12.5 if settings().vercel_ai else 0)
+        time.sleep(12.5 if settings().ai_gateway_api_key else 0)
     print({k: f"{right[k]} of {total[k]}" for k in total})
 
 

@@ -32,8 +32,9 @@ class Settings(BaseSettings):
     r2_secret_access_key: str = ""
     r2_bucket: str = ""
     gemini_api_key: str = ""
-    openrouter_api_key: str = ""  # Jev, for the advice. Also Qwen, for typed questions, when vercel_ai is empty
-    vercel_ai: str = ""  # Qwen while we test (D-65). Never on Render
+    openrouter_api_key: str = ""  # Jev, for the advice. Also Qwen, for typed questions, when ai_gateway_api_key is empty
+    ai_gateway_api_key: str = ""  # Qwen while we test (D-65). Never on Render
+    ai_gateway_model: str = "alibaba/qwen4-35b-a3b"  # the model name on Vercel AI Gateway
     tavily_api_key: str = ""  # the online check. Free plan, never add a card
 
 
