@@ -478,7 +478,7 @@ export function RequestDetailPage({ id }: { id: string }) {
               <section className="grid justify-items-start gap-2">
                 <h2 className="font-bold">Event</h2>
                 <p>{request.type} at {request.venue}, {request.city}</p>
-                <ProposalPdfButton requestId={request.id} />
+                <ProposalPdfButton requestId={request.id} title={request.name} />
               </section>
               {request.same_pdf.length > 0 && (
                 <section className="grid gap-1.5 rounded-lg border border-highlight p-4">
