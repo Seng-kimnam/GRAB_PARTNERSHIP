@@ -296,6 +296,7 @@ def test_open_offer_routes_to_counter_with_prefilled_amount_or_counter_ask(env):
     )
 
     # 1. Amount only -> TYPED_OFFER_OPEN then COUNTER_INCLUDES (nothing to staff!).
+    handlers.handle(_btn(111, buttons.MENU_ASK, cb_id="cb-ask"))
     handlers.handle(_txt(111, "Can you give us $8,000?", msg_id=1))
     assert [m["text"] for m in tg.sent[-2:]] == [messages.TYPED_OFFER_OPEN, messages.COUNTER_INCLUDES]
     assert db.tables["conversations"][0]["step"] == "counter"
@@ -306,6 +307,7 @@ def test_open_offer_routes_to_counter_with_prefilled_amount_or_counter_ask(env):
 
     # 2. Both amount and "with two booths?" -> TYPED_OFFER_OPEN then COUNTER_CHECK!
     handlers.handle(_txt(111, "/menu", msg_id=2))
+    handlers.handle(_btn(111, buttons.MENU_ASK, cb_id="cb-ask"))
     handlers.handle(_txt(111, "Could you do $5,000 with two booths?", msg_id=3))
     assert tg.sent[-2]["text"] == messages.TYPED_OFFER_OPEN
     assert tg.sent[-1]["text"] == messages.COUNTER_CHECK.format(amount="$5,000", includes="Two booths")
@@ -313,6 +315,7 @@ def test_open_offer_routes_to_counter_with_prefilled_amount_or_counter_ask(env):
     # 3. Two amounts / Riel / cents -> TYPED_OFFER_OPEN then COUNTER_ASK.
     for bad_msg, mid in (("$3,000 or $5,000?", 4), ("500,000 riel?", 6), ("$1,500.50?", 8)):
         handlers.handle(_txt(111, "/menu", msg_id=mid - 1 if mid > 4 else 100))
+        handlers.handle(_btn(111, buttons.MENU_ASK, cb_id="cb-ask"))
         handlers.handle(_txt(111, bad_msg, msg_id=mid))
         assert [m["text"] for m in tg.sent[-2:]] == [messages.TYPED_OFFER_OPEN, messages.COUNTER_ASK]
 
@@ -324,9 +327,10 @@ def test_other_open_or_approved_statuses_update_message_to_typed_offer_and_alert
         {"id": "req-1", "organizer_id": "org-1", "name": "Night Run", "status": status, "submitted_at": "2026-12-20"}
     )
     tg.fail_group = False
+    handlers.handle(_btn(111, buttons.MENU_ASK, cb_id="cb-ask"))
     handlers.handle(_txt(111, "Can you give us $8,000?", msg_id=10))
 
-    org_msgs = [m for m in db.tables["messages"] if m["sender"] == "organizer"]
+    org_msgs = [m for m in db.tables["messages"] if m["sender"] == "organizer" and m["kind"] != "button"]
     assert len(org_msgs) == 1
     assert org_msgs[0]["kind"] == "typed_offer"
     assert org_msgs[0]["request_id"] == "req-1"
@@ -351,6 +355,7 @@ def test_which_event_offer_ended_while_choosing_wrong_org_and_something_else(env
         {"id": "off-1", "request_id": "req-1", "amount": 4000, "includes": "Booth", "status": "open", "ends_at": "2027-01-02T16:59:00+00:00"}
     )
 
+    handlers.handle(_btn(111, buttons.MENU_ASK, cb_id="cb-ask"))
     handlers.handle(_txt(111, "Can you give us $8,000?", msg_id=1))
     assert tg.sent[-1]["text"] == messages.WHICH_EVENT
 
@@ -360,6 +365,7 @@ def test_which_event_offer_ended_while_choosing_wrong_org_and_something_else(env
 
     # Re-ask, then end the offer while the organizer is choosing -> must go to STAFF, not counter!
     handlers.handle(_txt(111, "/menu", msg_id=3))
+    handlers.handle(_btn(111, buttons.MENU_ASK, cb_id="cb-ask"))
     handlers.handle(_txt(111, "Can you give us $8,000?", msg_id=4))
     db.tables["offers"][0]["status"] = "ended"
     tg.fail_group = True  # alert fails, message must STILL be saved!
@@ -371,6 +377,7 @@ def test_which_event_offer_ended_while_choosing_wrong_org_and_something_else(env
 
     # "Something else" -> kind=typed_offer, request_id=None, GROUP_QUESTION alert.
     tg.fail_group = False
+    handlers.handle(_btn(111, buttons.MENU_ASK, cb_id="cb-ask"))
     handlers.handle(_txt(111, "Can we discuss $9,000?", msg_id=6))
     handlers.handle(_btn(111, buttons.ASK_REQ_OTHER, msg_id=7, cb_id="cb-other"))
     assert tg.sent[-2]["text"] == messages.TYPED_OFFER_SENT

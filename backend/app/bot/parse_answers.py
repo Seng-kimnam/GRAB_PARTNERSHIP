@@ -20,6 +20,14 @@ _GREETINGS = {
     "good evening",
 }
 _MENU_WORDS = {"menu", "start", "help"}
+# "Hello, I want to send another pdf". The whole text must fit, so other questions about files go to staff
+_SEND_PDF_RE = re.compile(
+    r"(?:(?:hi|hello|hey|please|ok|okay) )*"
+    r"(?:(?:i|we) (?:just )?(?:want to|wanna|would like to|need to|will|can)|(?:i|we)'(?:d like to|ll)"
+    r"|(?:how|where) (?:can|do|should) (?:i|we)|(?:can|could|may) (?:i|we)|let me)? ?"
+    r"(?:send|upload|submit)(?: you)?(?: (?:an?|the|my|our|this|one|new|another|second|other|more|event|sponsorship))*"
+    r" (?:pdf|proposal|file)s?(?: (?:pdf|file))?(?: (?:here|now|please|again))*"
+)
 _LIST_NUMBER_RE = re.compile(r"^\d+[.)]\s+")
 _NUMBERED_ITEM_RE = re.compile(r"^\s*(\d+)[.)]\s+(.*)$", re.DOTALL)
 _INLINE_NUM_SPLIT_RE = re.compile(r"\s+(?=(?:[1-9]|1\d|20)[.)]\s+)")
@@ -187,6 +195,12 @@ def is_greeting(text: str) -> bool:
     """True only when the entire message is a simple greeting."""
     cleaned = re.sub(r"\s+", " ", text.strip()).rstrip("!.,?").strip().lower()
     return cleaned in _GREETINGS
+
+
+def wants_to_send_pdf(text: str) -> bool:
+    """True only when the entire message asks to send a PDF. Fixed rules, no AI."""
+    plain = re.sub(r"[^\w' ]", " ", text.lower().replace("’", "'"))
+    return bool(_SEND_PDF_RE.fullmatch(" ".join(plain.split())))
 
 
 def is_menu_word(text: str) -> bool:

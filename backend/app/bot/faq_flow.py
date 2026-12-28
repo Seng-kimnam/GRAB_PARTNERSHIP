@@ -27,7 +27,10 @@ ALLOWED_MATCH_LABELS = {
     "about_bot",
 }
 
-_ACK_WORDS = {"ok", "okay", "thanks", "thank you"}
+_ACK_WORDS = {
+    "ok", "okay", "thanks", "thank you", "thx", "ty", "ok thanks", "okay thanks", "ok thank you", "okay thank you",
+    "thanks a lot", "many thanks", "thank you so much", "thank you very much", "thanks so much", "got it",
+}
 
 _PRIVATE_RE = re.compile(
     r"(?:"
@@ -76,8 +79,8 @@ _LABEL_REPLIES = {
 
 
 def is_ack_only(text: str) -> bool:
-    """True only when the entire message is 'ok', 'okay', 'thanks', or 'thank you'."""
-    cleaned = re.sub(r"\s+", " ", text.strip()).rstrip("!.,?").strip().lower()
+    """True only when the entire message is "ok" or a thank you."""
+    cleaned = " ".join(re.sub(r"[!.,]", " ", text.lower()).split()).rstrip("? ")
     return cleaned in _ACK_WORDS
 
 
