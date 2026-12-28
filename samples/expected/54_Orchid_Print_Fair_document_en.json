@@ -1,0 +1,26 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Orchid Print Fair",
+  "type": "Exhibition",
+  "city": "Battambang",
+  "date": "2027-05-04",
+  "venue": "Paper Mill Gallery",
+  "people": 320,
+  "support_amount": 0,
+  "support_note": "80 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "working_professionals",
+    "ages": [
+      "25_44"
+    ],
+    "parking": "hard",
+    "reach_estimate": 1600,
+    "rides_estimate": 160,
+    "visibility": [
+      "logo"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Star Map Workshop",
+  "type": "University",
+  "city": "Phnom Penh",
+  "date": "2027-05-12",
+  "venue": "Sky Lecture Hall",
+  "people": 220,
+  "support_amount": 0,
+  "support_note": "50 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "university_students",
+    "ages": [],
+    "parking": "hard",
+    "reach_estimate": 1000,
+    "rides_estimate": 100,
+    "visibility": [
+      "booth",
+      "logo"
+    ]
+  }
+}

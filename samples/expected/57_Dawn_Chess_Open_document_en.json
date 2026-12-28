@@ -1,0 +1,26 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Dawn Chess Open",
+  "type": "Sports",
+  "city": "Takeo",
+  "date": null,
+  "venue": "Lake Study Hall",
+  "people": 140,
+  "support_amount": 0,
+  "support_note": "30 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "university_students",
+    "ages": [
+      "15_24"
+    ],
+    "parking": "limited",
+    "reach_estimate": 600,
+    "rides_estimate": 60,
+    "visibility": [
+      "logo"
+    ]
+  }
+}

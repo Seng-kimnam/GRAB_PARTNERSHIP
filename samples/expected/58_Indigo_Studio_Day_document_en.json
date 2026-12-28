@@ -1,0 +1,27 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Indigo Studio Day",
+  "type": "Exhibition",
+  "city": "Siem Reap",
+  "date": "2027-05-08",
+  "venue": null,
+  "people": 350,
+  "support_amount": 0,
+  "support_note": "90 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "working_professionals",
+    "ages": [
+      "25_44"
+    ],
+    "parking": "easy",
+    "reach_estimate": 1800,
+    "rides_estimate": 180,
+    "visibility": [
+      "stage",
+      "logo"
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Palm Seed Forum",
+  "type": "Conference",
+  "city": "Kandal",
+  "date": "2027-05-09",
+  "venue": "Seed Library",
+  "people": null,
+  "support_amount": 0,
+  "support_note": "60 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "business_owners",
+    "ages": [
+      "25_44"
+    ],
+    "parking": "limited",
+    "reach_estimate": 1200,
+    "rides_estimate": 120,
+    "visibility": [
+      "booth",
+      "logo"
+    ]
+  }
+}

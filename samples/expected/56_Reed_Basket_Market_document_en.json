@@ -1,0 +1,27 @@
+{
+  "is_proposal": true,
+  "is_single_event": true,
+  "name": "Reed Basket Market",
+  "type": "Market",
+  "city": "Kratie",
+  "date": "2027-05-06",
+  "venue": "Reed Courtyard",
+  "people": 250,
+  "support_amount": 0,
+  "support_note": "50 ride codes, $2 off each",
+  "packages": [],
+  "rival_app": null,
+  "score_facts": {
+    "main_audience": "general_public",
+    "ages": [
+      "25_44"
+    ],
+    "parking": "easy",
+    "reach_estimate": 1000,
+    "rides_estimate": 100,
+    "visibility": [
+      "booth",
+      "logo"
+    ]
+  }
+}
