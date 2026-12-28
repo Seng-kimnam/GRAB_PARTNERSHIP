@@ -1,3 +1,4 @@
+import { buildApiUrl } from "./api-proxy";
 import { supabase } from "./supabase";
 
 export class ApiError extends Error {
@@ -12,7 +13,7 @@ export class ApiError extends Error {
 /** The only way to call the backend. It adds the sign-in to every call. */
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const { data } = await supabase().auth.getSession();
-  const res = await fetch(process.env.NEXT_PUBLIC_API_URL + path, {
+  const res = await fetch(buildApiUrl(path), {
     method,
     headers: {
       Authorization: `Bearer ${data.session?.access_token ?? ""}`,
@@ -24,6 +25,7 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
     const detail = (await res.json().catch(() => ({}))).detail;
     throw new ApiError(res.status, typeof detail === "string" ? detail : "error");
   }
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 
