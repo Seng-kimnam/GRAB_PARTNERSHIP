@@ -29,7 +29,8 @@ The portal uses Supabase only to sign in. All data goes through FastAPI, and sec
 | Sign-in | Supabase Auth | Staff and admins only |
 | Files | Cloudflare R2, one private bucket | PDFs |
 | Schedule | pg_cron | Jobs, reminders, closing rules |
-| Reading AI | Gemini 3.5 Flash-Lite | PDF read, question matching, picking the web results that match |
+| Reading AI | Gemini 3.5 Flash-Lite | PDF read, picking the web results that match |
+| Question AI | Qwen 4 35B, on Vercel AI Gateway while we test, then OpenRouter | Choosing the saved answer for a typed question. It never writes a reply |
 | Advice AI | Jev 1.16 through OpenRouter, LangGraph | Advice for staff |
 | Web search | Tavily, free plan | Online check for staff |
 | Hosting | Render (backend), Vercel (frontend) | A small free program on Cloudflare is in front of the backend |

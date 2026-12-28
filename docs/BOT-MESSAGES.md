@@ -50,6 +50,7 @@ A typed offer **never** changes the amount they asked for. Only a confirmed coun
 | Questions and status | `ASK_WHAT`, `ASK_TEAM`, `OTHER_PART`, `ASK_LATER`, `MY_PROPOSALS`, `NO_PROPOSALS`, `YOU_WELCOME`, `OFFER_IN_FORM` |
 | Staff group alert | `GROUP_NEW`, `GROUP_OFFER_ACCEPTED`, `GROUP_COUNTER`, `GROUP_OFFER_DECLINED`, `GROUP_INFO_ANSWERED`, `GROUP_QUESTION`, `GROUP_TYPED_OFFER`, `GROUP_OFFER_ENDED`, `GROUP_STILL_INTERESTED`, `GROUP_CLOSED` (plain text, no score, budget, phone or advice) |
 | Other language | `ENGLISH_ONLY` |
+| More than 20 messages or taps in a minute | `TOO_FAST`, once a minute. That message is not saved. The number is `organizer_messages_per_minute` in `backend/app/config.py` |
 
 ## Rules
 - Before Confirm, only these fixed texts. No AI writing.

@@ -22,13 +22,18 @@ class Settings(BaseSettings):
     # "production" hides /docs, /redoc and /openapi.json
     environment: str = "development"
 
+    # LIMIT: how many messages and button taps one organizer can send the bot in a minute.
+    # 20 while we test, 5 later (D-64). To change it: ORGANIZER_MESSAGES_PER_MINUTE in Render, or the number here
+    organizer_messages_per_minute: int = Field(default=20, ge=1)
+
     # needed later, by the person who builds that part
     r2_account_id: str = ""
     r2_access_key_id: str = ""
     r2_secret_access_key: str = ""
     r2_bucket: str = ""
     gemini_api_key: str = ""
-    openrouter_api_key: str = ""  # Jev, for the advice
+    openrouter_api_key: str = ""  # Jev, for the advice. Also Qwen, for typed questions, when vercel_ai is empty
+    vercel_ai: str = ""  # Qwen while we test (D-65). Never on Render
     tavily_api_key: str = ""  # the online check. Free plan, never add a card
 
 
