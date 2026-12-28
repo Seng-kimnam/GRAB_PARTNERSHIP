@@ -412,3 +412,19 @@ def test_set_menu_button_and_setup_menu_script(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert fake_token not in out
     assert "Could not turn on menu button" in out
+
+
+@pytest.mark.parametrize(("environment", "times"), [("production", 1), ("development", 0)])
+def test_only_the_live_server_sets_the_menu_when_it_starts(monkeypatch, environment, times):
+    import threading
+
+    from fastapi.testclient import TestClient
+
+    from app import main
+    called = threading.Event()
+    calls = []
+    monkeypatch.setattr(main.setup_menu, "main", lambda: calls.append(1) or called.set())
+    monkeypatch.setattr(main.settings(), "environment", environment)
+    with TestClient(main.app):
+        called.wait(2 if times else 0.1)
+    assert len(calls) == times
