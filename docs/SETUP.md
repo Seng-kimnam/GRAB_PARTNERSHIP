@@ -39,7 +39,7 @@ curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
   -d "url=https://YOUR-APP.onrender.com/api/v1/webhooks/telegram" \
   -d "secret_token=$TELEGRAM_WEBHOOK_SECRET"
 ```
-Last, follow `db/migrations/cron.sql.example` for the timer.
+Last, follow `db/migrations/cron.sql.example` for the timer. Without it no PDF is read. Wait two minutes, then check in the SQL Editor that the newest `status_code` in `net._http_response` is 200. If an older timer calls another address, turn it off with `cron.unschedule`.
 
 ## 6. Frontend on your computer
 ```bash
