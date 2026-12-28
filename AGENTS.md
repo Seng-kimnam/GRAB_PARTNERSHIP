@@ -49,8 +49,8 @@ Free kit, "Handled by" or "Take over", a private PDF link that expires, "not sur
 - Database changes go in a new migration file. Never edit an old one.
 - Use made-up proposals only. We are on the free Gemini plan.
 - Which AI key to use. Keep the cost as low as possible:
-  - **Testing (now):** 1. If the model is free on Vercel AI Gateway, use `VERCEL_AI`. 2. If not, use `GEMINI_API_KEY` (free plan) for Gemini, and `OPENROUTER_API_KEY` for Jev, Gemma and other small models.
-  - **Deployed app:** only `GEMINI_API_KEY` for Gemini, and `OPENROUTER_API_KEY` for Jev, Gemma and other small models. Never `VERCEL_AI`.
+  - **Testing (now):** 1. If the model is free on Vercel AI Gateway, use `AI_GATEWAY_API_KEY`. 2. If not, use `GEMINI_API_KEY` (free plan) for Gemini, and `OPENROUTER_API_KEY` for Jev, Gemma and other small models.
+  - **Deployed app:** only `GEMINI_API_KEY` for Gemini, and `OPENROUTER_API_KEY` for Jev, Gemma and other small models. Never `AI_GATEWAY_API_KEY`.
   - Check that a model is still free before you use it. Never call Gemini through OpenRouter, and never add billing to the Gemini project.
 - Never send a person’s name, a phone number, a quote from the PDF or the PDF itself to Jev.
 - Send Tavily only the event name, the city and the organization. Use the free plan with `TAVILY_API_KEY`, never add a card.

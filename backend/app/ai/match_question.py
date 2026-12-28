@@ -16,8 +16,8 @@ from app.config import settings
 
 log = logging.getLogger(__name__)
 
-# The same model at two companies. VERCEL_AI is only for testing: the free plan allows 5 messages a minute (D-65)
-VERCEL = ("https://ai-gateway.vercel.sh/v1/chat/completions", "alibaba/qwen4-35b-a3b")
+# The same model at two companies. AI_GATEWAY_API_KEY is only for testing: the free plan allows 5 messages a minute (D-65)
+VERCEL_URL = "https://ai-gateway.vercel.sh/v1/chat/completions"   # the model is AI_GATEWAY_MODEL
 OPENROUTER = ("https://openrouter.ai/api/v1/chat/completions", "qwen/qwen4-35b-a3b")
 # about 8 seconds in total, because the organizer is waiting. One try only
 TIMEOUT = httpx.Timeout(6, connect=2)
@@ -55,13 +55,13 @@ def build_prompt(question: str, answers: list[dict]) -> str:
 
 def _ask_qwen(prompt: str) -> str:
     keys = settings()
-    url, model = VERCEL if keys.vercel_ai else OPENROUTER
-    key = keys.vercel_ai or keys.openrouter_api_key
+    url, model = (VERCEL_URL, keys.ai_gateway_model) if keys.ai_gateway_api_key else OPENROUTER
+    key = keys.ai_gateway_api_key or keys.openrouter_api_key
     if not key:
         raise RuntimeError("no key")
     body = {"model": model, "temperature": 0, "max_tokens": 300, "reasoning": {"enabled": False},
             "messages": [{"role": "system", "content": RULES}, {"role": "user", "content": prompt}]}
-    if not keys.vercel_ai:
+    if not keys.ai_gateway_api_key:
         body["provider"] = {"data_collection": "deny"}   # only companies that do not keep the messages
     reply = httpx.post(url, headers={"Authorization": f"Bearer {key}"}, timeout=TIMEOUT, json=body)
     reply.raise_for_status()

@@ -15,8 +15,9 @@ UNKNOWN = {"label": "unknown", "answer_ids": []}
 
 @pytest.fixture(autouse=True)
 def keys(monkeypatch):
-    monkeypatch.setattr(settings(), "vercel_ai", "vercel-key")
+    monkeypatch.setattr(settings(), "ai_gateway_api_key", "vercel-key")
     monkeypatch.setattr(settings(), "openrouter_api_key", "openrouter-key")
+    monkeypatch.setattr(settings(), "ai_gateway_model", "alibaba/qwen4-35b-a3b")
 
 
 def qwen_says(monkeypatch, text, status=200):
@@ -91,7 +92,7 @@ def test_json_inside_a_code_block_works_and_the_bot_can_read_it(monkeypatch):
 
 @pytest.mark.parametrize("vercel, site, key", [("vercel-key", "ai-gateway.vercel.sh", "vercel-key"), ("", "openrouter.ai", "openrouter-key")])
 def test_vercel_while_we_test_and_openrouter_without_that_key(monkeypatch, vercel, site, key):
-    monkeypatch.setattr(settings(), "vercel_ai", vercel)
+    monkeypatch.setattr(settings(), "ai_gateway_api_key", vercel)
     sent = qwen_says(monkeypatch, json.dumps(UNKNOWN))
     mq.match_question("hello", ANSWERS)
     assert httpx.URL(sent[0]["url"]).host == site and sent[0]["headers"] == {"Authorization": f"Bearer {key}"}
@@ -100,7 +101,15 @@ def test_vercel_while_we_test_and_openrouter_without_that_key(monkeypatch, verce
 
 
 def test_no_key_means_unknown_without_a_call(monkeypatch):
-    monkeypatch.setattr(settings(), "vercel_ai", "")
+    monkeypatch.setattr(settings(), "ai_gateway_api_key", "")
     monkeypatch.setattr(settings(), "openrouter_api_key", "")
     sent = qwen_says(monkeypatch, json.dumps(UNKNOWN))
     assert mq.match_question("hello", ANSWERS) == UNKNOWN and sent == []
+
+
+def test_the_gateway_model_comes_from_the_settings(monkeypatch):
+    monkeypatch.setattr(settings(), "ai_gateway_api_key", "vercel-key")
+    monkeypatch.setattr(settings(), "ai_gateway_model", "alibaba/another-model")
+    sent = qwen_says(monkeypatch, json.dumps(UNKNOWN))
+    mq.match_question("Is parking free?", ANSWERS)
+    assert sent[0]["json"]["model"] == "alibaba/another-model"
