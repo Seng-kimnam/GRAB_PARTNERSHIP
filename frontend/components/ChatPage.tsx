@@ -196,7 +196,7 @@ function ConversationView({ conversation, messages, loading, failed, onRetry, on
             </p>
           </div>
         </div>
-        <ChatProposals proposals={conversation.requests ?? []} />
+        <ChatProposals key={conversation.organizer_id} proposals={conversation.requests ?? []} />
       </header>
       <div ref={scroller} className="min-h-0 overflow-y-auto p-4">
         {loading && <Loading />}

@@ -11,3 +11,11 @@ export const STATUS = {
 } as const;
 
 export type Status = keyof typeof STATUS;
+
+const OPEN: readonly Status[] = ["submitted", "info", "offered", "in_discussion"];
+
+/** Requests that are still open first. Inside each group the order stays the same. */
+export const openFirst = <T extends { status: Status }>(requests: T[]): T[] => [
+  ...requests.filter((r) => OPEN.includes(r.status)),
+  ...requests.filter((r) => !OPEN.includes(r.status)),
+];

@@ -48,3 +48,25 @@ export function startProposalPdfLoad(
     }
   };
 }
+
+/**
+ * Opens the PDF in a new tab. The file needs the staff sign-in, so there is no link to it:
+ * the tab opens on the click (or the browser blocks it), then gets the PDF.
+ */
+export async function openProposalPdfTab(
+  requestId: string,
+  load: (id: string) => Promise<string>,
+): Promise<boolean> {
+  const tab = window.open("", "_blank");
+  if (!tab) return false;
+  tab.opener = null;
+  try {
+    const url = await load(requestId);
+    tab.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60_000); // the tab has read it by then
+    return true;
+  } catch {
+    tab.close();
+    return false;
+  }
+}
