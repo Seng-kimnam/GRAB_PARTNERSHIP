@@ -5,13 +5,23 @@ import logging
 from app.bot import messages, store
 from app.channels import conversation, intake
 from app.channels.outbox import say
+from app.config import settings
 from app.services import mailbox, supabase
 from app.services.mailbox import MailError
 
 log = logging.getLogger(__name__)
 
 
+def _allowed(sender: str) -> bool:
+    """EMAIL_ALLOWED_SENDERS, with commas between. Empty means everyone."""
+    allowed = {address.strip().lower() for address in settings().email_allowed_senders.split(",")} - {""}
+    return not allowed or sender.lower() in allowed
+
+
 def handle(mail: mailbox.Mail) -> str:
+    if not _allowed(mail.sender):
+        log.warning("email skipped: the sender is not in EMAIL_ALLOWED_SENDERS")  # never log the address
+        return "not_allowed"  # no reply and nothing saved. poll() marks it as read
     if not mail.sender or mail.automatic:
         return "skipped"   # never answer a robot, or we can loop
     if mail.not_trusted:

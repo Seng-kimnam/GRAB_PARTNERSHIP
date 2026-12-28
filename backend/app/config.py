@@ -46,6 +46,7 @@ class Settings(BaseSettings):
 
     # Email (D-66). Empty email_address turns email off
     email_address: str = ""
+    email_allowed_senders: str = ""  # with commas between. Empty means everyone
     email_password: str = ""          # an app password, never the normal one
     email_imap_host: str = "imap.gmail.com"
     email_smtp_host: str = "smtp.gmail.com"

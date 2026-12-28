@@ -270,6 +270,35 @@ def test_email_pdf_is_saved_and_answered_in_the_same_thread(world, monkeypatch):
     assert sent == [("email", "dara@example.org", messages.READING)] and threads == ["<abc@example.org>"]
 
 
+def test_email_from_an_address_not_on_the_list_is_only_marked_read(world, monkeypatch, caplog):
+    db, sent = world
+    monkeypatch.setattr(settings(), "email_allowed_senders", "malis@example.org")
+    marked = []
+    monkeypatch.setattr(mailbox, "fetch_new", lambda since, sender, skip: [(b"7", _mail())])
+    monkeypatch.setattr(mailbox, "mark_read", lambda uids: marked.extend(uids))
+    with caplog.at_level("WARNING", logger="app.channels.email_flow"):
+        assert email_flow.poll() == 1
+    assert marked == [b"7"] and sent == []
+    assert not any(db.tables.get(name) for name in ("organizers", "messages", "proposal_files", "channel_updates"))
+    assert len(caplog.records) == 1 and "dara" not in caplog.text.lower()
+
+
+@pytest.mark.parametrize("allowed", ["dara@example.org", " Malis@example.org , DARA@example.org ,", "", " , "])
+def test_email_from_the_list_or_with_an_empty_list_is_answered(world, monkeypatch, allowed):
+    _, sent = world
+    monkeypatch.setattr(settings(), "email_allowed_senders", allowed)
+    assert email_flow.handle(mailbox.parse(_mail())) == "reading"
+    assert sent[-1][2] == messages.READING
+
+
+def test_a_longer_address_does_not_match_the_list(world, monkeypatch):
+    _, sent = world
+    monkeypatch.setattr(settings(), "email_allowed_senders", "dara@example.org")
+    assert email_flow.handle(mailbox.parse(_mail(sender="xdara@example.org"))) == "not_allowed"
+    assert email_flow.handle(mailbox.parse(_mail(sender="dara@example.org.evil.example"))) == "not_allowed"
+    assert sent == []
+
+
 def test_email_seen_twice_is_handled_once(world):
     db, sent = world
     mail = mailbox.parse(_mail())

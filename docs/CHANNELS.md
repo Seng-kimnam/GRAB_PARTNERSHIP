@@ -85,7 +85,7 @@ The poll does not answer auto-replies or mailing lists, and it does not answer m
 3. In the Meta app, the callback URL is `https://api.event-partner.workers.dev/api/v1/webhooks/messenger`.
 4. For email, also run the second timer in `db/migrations/cron.sql.example`.
 
-**The live poll answers every unread mail in the mailbox.** Use a new Gmail account that is only for proposals, never your own. Mark old mails as read before you turn it on.
+**The live poll answers every unread mail in the mailbox**, or only mail from `EMAIL_ALLOWED_SENDERS` if it is set (for example `a@example.com,b@example.com`). Other mail is marked as read, with no reply and nothing saved. Use a new Gmail account that is only for proposals, never your own. Mark old mails as read before you turn it on.
 
 ## Phases
 | Phase | What | When |
