@@ -15,7 +15,7 @@ export function ChatProposals({ proposals }: { proposals: ChatProposal[] }) {
           <Link href={`/requests/${proposal.id}`} className="min-w-0 truncate font-semibold text-info hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">{proposal.name}</Link>
           <span className="text-xs text-muted-foreground">{proposal.code}</span>
           <StatusBadge status={proposal.status} />
-          <span className="sm:ml-auto"><ProposalPdfButton requestId={proposal.id} /></span>
+          <span className="sm:ml-auto"><ProposalPdfButton requestId={proposal.id} title={proposal.name} /></span>
         </li>
       ))}
     </ul>
