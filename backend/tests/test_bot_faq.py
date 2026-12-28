@@ -401,6 +401,7 @@ def test_ask_grab_button_ownership_which_event_double_tap_and_alert_failure(env,
     )
     monkeypatch.setattr(match_question_mod, "match_question", lambda q, ans: {"label": "unknown", "answer_ids": []}, raising=False)
 
+    handlers.handle(_btn(111, buttons.MENU_ASK, cb_id="cb-ask"))
     handlers.handle(_txt(111, "Can we get extra banners?", msg_id=10))
     ask_cb = tg.sent[-1]["buttons"][0][0]["callback_data"]
     assert ask_cb.startswith("ask:grab:")

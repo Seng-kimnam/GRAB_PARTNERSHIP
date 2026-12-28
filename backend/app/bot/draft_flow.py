@@ -662,7 +662,7 @@ def handle_confirm_button(
     store.update_conversation(
         organizer_id,
         step="menu",
-        remove_keys=DRAFT_DATA_KEYS,
+        remove_keys=(*DRAFT_DATA_KEYS, "asking"),
     )
     # tell_event skips the 'submitted' event, so RECEIVED is sent only here.
     next_prompt = queue_flow.next_queue_prompt(organizer_id)

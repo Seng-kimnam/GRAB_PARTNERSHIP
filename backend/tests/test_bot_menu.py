@@ -56,6 +56,11 @@ class FakeQuery:
         self._filters.append((column, value))
         return self
 
+    def in_(self, column: str, values) -> "FakeQuery":
+        validate_column(self.table, column)
+        self._filters.append((column, set(values)))
+        return self
+
     def order(self, column: str, desc: bool = False) -> "FakeQuery":
         validate_column(self.table, column)
         return self
@@ -70,7 +75,7 @@ class FakeQuery:
         return self
 
     def _matches(self, row: dict) -> bool:
-        return all(row.get(col) == val for col, val in self._filters)
+        return all(row.get(col) in val if isinstance(val, set) else row.get(col) == val for col, val in self._filters)
 
     def execute(self) -> SimpleNamespace:
         rows = self.db.tables[self.table]

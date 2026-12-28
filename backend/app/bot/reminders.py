@@ -102,6 +102,8 @@ def tell_busy(organizer_id: str) -> bool:
     """
     if not store.has_waiting_chat_message(organizer_id):
         return False
+    if store.with_staff(organizer_id):
+        return False  # after a request is sent, only staff write in the chat (D-79)
 
     organizer = store.get_organizer_by_id(organizer_id)
     if not organizer:

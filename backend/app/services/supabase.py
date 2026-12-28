@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import httpx
 from postgrest.exceptions import APIError
-from supabase import Client, create_client
+from supabase import Client, ClientOptions, create_client
 
 from app.config import settings
 
@@ -20,7 +20,10 @@ RULES = {"not_found", "already_changed", "no_access", "details_missing", "date_h
 
 @lru_cache
 def db() -> Client:
-    return create_client(settings().supabase_url, settings().supabase_secret_key)
+    # HTTP/1.1, not the library's HTTP/2 (D-80). With HTTP/2 all threads share one connection. When Supabase closes it,
+    # every write on it fails, and the library tries only reads again
+    web = httpx.Client(http2=False, timeout=30, follow_redirects=True)
+    return create_client(settings().supabase_url, settings().supabase_secret_key, ClientOptions(httpx_client=web))
 
 
 def _rpc(name: str, args: dict):

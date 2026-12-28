@@ -496,6 +496,7 @@ def test_bot_reminders_functions_zero_offer_skips_and_db_errors(env):
 
 def test_tell_busy_due_once_resets_after_reply_and_isolates_errors(env, monkeypatch):
     db, tg = env
+    db.tables["requests"][0]["status"] = "closed"  # with an open request the bot is silent (D-79)
     old_time = (NOW - timedelta(minutes=6)).isoformat()
     recent_time = (NOW - timedelta(minutes=2)).isoformat()
     db.tables["messages"].extend(
@@ -626,6 +627,7 @@ def test_non_chat_waiting_messages_never_send_team_busy(env, kind):
 @pytest.mark.parametrize("kind", ["message", "typed_offer"])
 def test_chat_message_and_typed_offer_send_team_busy_once(env, kind):
     db, tg = env
+    db.tables["requests"][0]["status"] = "closed"  # with an open request the bot is silent (D-79)
     db.tables["messages"].append(
         {"id": 1, "organizer_id": "org-1", "sender": "organizer", "kind": kind, "body": "x", "needs_reply": True,
          "handled_at": None, "created_at": (NOW - timedelta(minutes=6)).isoformat()}

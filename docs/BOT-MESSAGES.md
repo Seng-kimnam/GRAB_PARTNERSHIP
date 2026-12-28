@@ -19,7 +19,14 @@ Check in this order.
 
 Gemini only chooses a saved answer or a label for 3 to 9. **It never writes the reply.** If Gemini is down, use 9.
 
+## After a request is sent
+`RECEIVED` says one time that our staff will get back to them. After that, a typed message goes to staff and the bot does not reply: no AI, no saved answer, no `TEAM_BUSY` (D-79). A thank you does not wait for staff, unless we wait for their answer.
+
+These still work: /start, /menu and the word "menu", all buttons, sending a PDF or asking to send one, and one question after each tap on "Ask a question". Decisions, offers and reminders still go out. When every request is declined or closed, the bot answers again.
+
 ## An offer typed in the chat
+After a request is sent, this is only for a question typed after a tap on "Ask a question". Without the tap, the offer goes to staff as a normal message.
+
 The database decides the next step, not AI.
 
 | Request | What the bot does |
@@ -46,10 +53,11 @@ A typed offer **never** changes the amount they asked for. Only a confirmed coun
 | We ask for info | `ASK_INFO`, `ASK_INFO_OFFER_OPEN`, `ASK_INFO_REMINDER`, `ASK_INFO_CLOSED`, `ANSWER_ASK`, `ANSWER_RECEIVED`, `ANSWER_NOT_NEEDED` |
 | We decline | `DECLINED`, with the reason |
 | Closed by itself | `DATE_PASSED` |
-| Chat with staff | `TEAM_WILL_REPLY`, `TEAM_BUSY` (once, after 5 minutes) |
+| Chat with staff | `TEAM_WILL_REPLY`, `TEAM_BUSY` (once, after 5 minutes). Not after a request is sent (D-79) |
 | Questions and status | `ASK_WHAT`, `ASK_TEAM`, `OTHER_PART`, `ASK_LATER`, `MY_PROPOSALS`, `NO_PROPOSALS`, `YOU_WELCOME`, `OFFER_IN_FORM` |
 | Staff group alert | `GROUP_NEW`, `GROUP_OFFER_ACCEPTED`, `GROUP_COUNTER`, `GROUP_OFFER_DECLINED`, `GROUP_INFO_ANSWERED`, `GROUP_QUESTION`, `GROUP_TYPED_OFFER`, `GROUP_OFFER_ENDED`, `GROUP_STILL_INTERESTED`, `GROUP_CLOSED` (plain text, no score, budget, phone or advice) |
 | Other language | `ENGLISH_ONLY` |
+| The bot fails on a message or a tap | `TRY_AGAIN` (D-80). That reply is not saved |
 | More than 20 messages or taps in a minute | `TOO_FAST`, once a minute. That message is not saved. The number is `organizer_messages_per_minute` in `backend/app/config.py` |
 
 ## Rules
