@@ -7,7 +7,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
 
-const USE_SAMPLE_DATA = true;
+const USE_SAMPLE_DATA = false;
 type Dashboard = { waiting_review: number; waiting_info: number; open_offers: number; low_scores: number; budget_left: number };
 const SAMPLE_DASHBOARD: Dashboard = { waiting_review: 2, waiting_info: 1, open_offers: 3, low_scores: 1, budget_left: 17400 };
 

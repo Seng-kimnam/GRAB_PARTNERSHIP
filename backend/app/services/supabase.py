@@ -362,3 +362,47 @@ def add_bot_message(organizer_id: str, request_id: str, body: str) -> None:
     """Saved as "waiting", so the database adds the send job by itself."""
     row = {"organizer_id": organizer_id, "request_id": request_id, "sender": "bot", "body": body, "delivery": "waiting"}
     db().table("messages").insert(row).execute()
+
+
+# The PDF read (job read_proposal).
+
+def get_proposal_file(file_id: str) -> dict | None:
+    rows = (db().table("proposal_files").select("id,organizer_id,r2_key,state,ai_result").eq("id", file_id).limit(1)
+            .execute().data)
+    return rows[0] if rows else None
+
+
+def set_file_state(file_id: str, state: str) -> None:
+    db().table("proposal_files").update({"state": state}).eq("id", file_id).execute()
+
+
+def save_read(file_id: str, state: str, ai_result: dict) -> None:
+    """The whole AI result, saved once. The PDF is never read again."""
+    db().table("proposal_files").update({"state": state, "ai_result": ai_result}).eq("id", file_id).execute()
+
+
+def save_draft(organizer_id: str, file_id: str, fields: dict, missing: list[str]) -> None:
+    """One draft for each file. A second run of the same job adds nothing."""
+    row = {"organizer_id": organizer_id, "file_id": file_id, "fields": fields, "missing": missing}
+    db().table("drafts").upsert(row, on_conflict="file_id", ignore_duplicates=True).execute()
+
+
+# Advice and the online check (jobs advice and fact_check).
+
+def request_packages(request_id: str) -> list[dict]:
+    rows = db().table("request_packages").select("position,name,amount,includes").eq("request_id", request_id).execute().data
+    return sorted(rows, key=lambda p: p["position"])
+
+
+def save_advice(request_id: str, advice: dict) -> None:
+    db().table("requests").update({"advice": advice}).eq("id", request_id).execute()
+
+
+def save_fact_check(request_id: str, fact_check: dict) -> None:
+    db().table("requests").update({"fact_check": fact_check}).eq("id", request_id).execute()
+
+
+# Admin dashboard.
+
+def request_counts() -> list[dict]:
+    return db().table("requests").select("status,score").limit(5000).execute().data

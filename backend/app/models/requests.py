@@ -1,4 +1,5 @@
 """What the portal may send. Extra fields are refused, so nobody can send a status or an amount to Approve."""
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -30,3 +31,8 @@ class DeclineIn(Strict):
 class OfferIn(Strict):
     amount: int = Field(ge=0)
     includes: str = Field(default="", max_length=500)
+
+
+class DraftIn(Strict):
+    # "for" is a Python word, so the field has another name in code
+    kind: Literal["info", "counter"] = Field(alias="for")

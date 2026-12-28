@@ -183,7 +183,7 @@ def tell_event(event_id: int) -> None:
         return
 
     if kind == "info_asked":
-        # TODO FS3 3.1: the info reminder must have the "✍️ Answer" button.
+        # The question and its reminder (bot/reminders.py remind_info) both have the "✍️ Answer" button.
         question = str(event.get("note") or "").strip()
         info = store.find_open_info_request(request["id"], question, event.get("created_at"))
         if not info:

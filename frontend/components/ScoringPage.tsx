@@ -9,7 +9,7 @@ import { ApiError, api } from "@/lib/api";
 import { notify } from "@/lib/notifications";
 
 // Change this to false when GET /scoring and /me are ready.
-const USE_SAMPLE_DATA = true;
+const USE_SAMPLE_DATA = false;
 
 type Scoring = {
   audience_fit: number;
@@ -17,8 +17,6 @@ type Scoring = {
   measurable_value: number;
   brand_visibility: number;
   min_weeks: number;
-  min_people: number;
-  reach_percent: number;
   cities: string[];
   event_types: string[];
 };
@@ -30,8 +28,6 @@ const SAMPLE_SCORING: Scoring = {
   measurable_value: 20,
   brand_visibility: 25,
   min_weeks: 4,
-  min_people: 500,
-  reach_percent: 50,
   cities: ["Phnom Penh", "Siem Reap", "Battambang", "Sihanoukville"],
   event_types: ["Festival", "Concert", "Sports", "University", "Conference", "Exhibition", "Market", "Community"],
 };
@@ -95,7 +91,9 @@ export function ScoringPage() {
     setSaveError(undefined);
     const loadingId = notify.loading("Saving scoring rules…");
     try {
-      await api("/admin/scoring", "PUT", draft);
+      // only the fields PUT /admin/scoring takes. GET /scoring also sends version and low_score_below
+      const { audience_fit, mobility_demand, measurable_value, brand_visibility, min_weeks, cities, event_types } = draft;
+      await api("/admin/scoring", "PUT", { audience_fit, mobility_demand, measurable_value, brand_visibility, min_weeks, cities, event_types });
       notify.dismiss(loadingId);
       notify.success("Scoring rules saved.");
       setScoring(draft);
@@ -123,10 +121,9 @@ export function ScoringPage() {
         </div>
       </section>
       <section className="grid gap-3 rounded-lg border bg-card p-4">
-        <div><h2 className="font-bold">Four rules</h2><p className="text-sm text-muted-foreground">Rules are warnings for staff. They never decline a request automatically.</p></div>
+        <div><h2 className="font-bold">Three rules</h2><p className="text-sm text-muted-foreground">Rules are warnings for staff. They never decline a request automatically.</p></div>
         <ul className="grid gap-2 text-sm">
           <li>At least {scoring.min_weeks} weeks before the event</li>
-          <li>At least {scoring.min_people.toLocaleString("en-US")} people reachable by Grab</li>
           <li>One of the allowed cities</li>
           <li>One of the allowed event types</li>
         </ul>
@@ -137,8 +134,6 @@ export function ScoringPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {WEIGHT_LABELS.map(([key, label]) => <Field key={key} label={`${label} weight`} type="number" min="0" max="100" value={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: Number(event.target.value) })} />)}
             <Field label="Minimum weeks" type="number" min="0" max="52" value={draft.min_weeks} onChange={(event) => setDraft({ ...draft, min_weeks: Number(event.target.value) })} />
-            <Field label="Minimum people for Grab" type="number" min="0" value={draft.min_people} onChange={(event) => setDraft({ ...draft, min_people: Number(event.target.value) })} />
-            <Field label="Reach percent" type="number" min="1" max="100" value={draft.reach_percent} onChange={(event) => setDraft({ ...draft, reach_percent: Number(event.target.value) })} />
           </div>
           <Field label="Allowed cities, separated by commas" value={listValue(draft.cities)} onChange={(event) => setDraft({ ...draft, cities: parseList(event.target.value) })} />
           <Field label="Allowed event types, separated by commas" value={listValue(draft.event_types)} onChange={(event) => setDraft({ ...draft, event_types: parseList(event.target.value) })} />

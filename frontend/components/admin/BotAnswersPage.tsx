@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api } from "@/lib/api";
 import { notify } from "@/lib/notifications";
 
-const USE_SAMPLE_DATA = true;
+const USE_SAMPLE_DATA = false;
 
 type BotAnswer = { id: number; question: string; answer: string; other_words: string; show_as_button: boolean; position: number; updated_at?: string };
 type BotQuestion = { id: number; question: string; result: "unknown" | "partly"; created_at: string };

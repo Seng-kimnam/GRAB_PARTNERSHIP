@@ -1,6 +1,6 @@
 # Database
 
-The database is three files, run in this order: `001_init.sql`, `002_ai_rules.sql`, then `003_fact_check.sql`, all in `db/migrations/`. **FS1 still has to write 003 (task 3.4).** Until then, `requests.fact_check` and the `fact_check` job do not exist. Every table and column is explained on the [Database plan](https://claude.ai/artifact/H5nSu91NgB6JbHXtPaMdRJ) page. If they ever disagree, the SQL files are right.
+The database is three files, run in this order: `001_init.sql`, `002_ai_rules.sql`, then `003_fact_check.sql`, all in `db/migrations/`. Run 003 once before the new backend goes online. Until it is run, `requests.fact_check` and the `fact_check` job do not exist, and the backend skips the online check. Every table and column is explained on the [Database plan](https://claude.ai/artifact/H5nSu91NgB6JbHXtPaMdRJ) page. If they ever disagree, the SQL files are right.
 
 19 tables, 193 columns, 31 links. "Optional" means the column can be empty. `auth_users` belongs to Supabase, so never create it.
 

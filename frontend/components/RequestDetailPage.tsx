@@ -19,7 +19,7 @@ import { notify } from "@/lib/notifications";
 import type { Status } from "@/lib/status";
 
 // Change this to false when GET /requests/{id} is ready.
-const USE_SAMPLE_REQUEST = true;
+const USE_SAMPLE_REQUEST = false;
 
 type ScorePart = "audience_fit" | "mobility_demand" | "measurable_value" | "brand_visibility";
 
@@ -37,11 +37,12 @@ type RequestDetail = {
   note: string;
   packages: { id: number; name: string; amount: number; includes: string }[];
   rival_app: string | null;
-  score: number;
-  score_parts: Record<ScorePart, number>;
-  score_notes: Record<ScorePart, string>;
-  weights: Record<ScorePart, number>;
-  rule_checks: { rule: string; ok: boolean; text: string }[];
+  // null until the score job has run
+  score: number | null;
+  score_parts: Record<ScorePart, number> | null;
+  score_notes: Record<ScorePart, string> | null;
+  weights: Record<ScorePart, number> | null;
+  rule_checks: { rule: string; ok: boolean; text: string }[] | null;
   advice: AdviceData | null;
   offer: { id: string; amount: number; includes: string; status: string; ends_at: string } | null;
   organizer_said: { kind: string; text: string } | null;
@@ -269,7 +270,7 @@ function DecisionForms({ activeAction, busy, error, onSubmit, onCancel }: {
   );
 }
 
-function Rules({ checks }: { checks: RequestDetail["rule_checks"] }) {
+function Rules({ checks }: { checks: NonNullable<RequestDetail["rule_checks"]> }) {
   return (
     <section className="grid gap-2">
       <h2 className="font-bold">Three rules</h2>
@@ -286,6 +287,8 @@ function Rules({ checks }: { checks: RequestDetail["rule_checks"] }) {
 
 function ScoreDetails({ request }: { request: RequestDetail }) {
   const parts = Object.keys(PART_LABEL) as ScorePart[];
+  const { score_parts: points, weights } = request;
+  if (!points || !weights) return null;
   return (
     <details className="rounded-lg border bg-card p-4">
       <summary className="cursor-pointer font-bold focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Score details</summary>
@@ -294,9 +297,9 @@ function ScoreDetails({ request }: { request: RequestDetail }) {
           <div key={part} className="grid gap-1 border-t pt-3 sm:grid-cols-[minmax(0,1fr)_auto]">
             <div>
               <dt className="font-semibold">{PART_LABEL[part]}</dt>
-              <dd className="text-sm text-muted-foreground">{request.score_notes[part] || "Not in the proposal"}</dd>
+              <dd className="text-sm text-muted-foreground">{request.score_notes?.[part] || "Not in the proposal"}</dd>
             </div>
-            <dd className="text-left tabular-nums sm:text-right">{request.score_parts[part]} / {request.weights[part]}</dd>
+            <dd className="text-left tabular-nums sm:text-right">{points[part]} / {weights[part]}</dd>
           </div>
         ))}
       </dl>
@@ -417,7 +420,7 @@ export function RequestDetailPage({ id }: { id: string }) {
   const step = nextStep(request.status);
   const facts: [string, string][] = [
     [money(request.asked), "asked for"],
-    [String(request.score), "score out of 100"],
+    [request.score === null ? "Not scored yet" : String(request.score), "score out of 100"],
     [day(request.date), "event date"],
     [request.people.toLocaleString("en-US"), "people"],
   ];
@@ -425,7 +428,7 @@ export function RequestDetailPage({ id }: { id: string }) {
   return (
     <div className="grid gap-4">
       <Link href="/requests" className="w-fit text-sm font-semibold text-info hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">← Back to requests</Link>
-      <RequestTicket score={request.score}>
+      <RequestTicket score={request.score ?? 0}>
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-title font-bold">{request.name}</h1>
           <StatusBadge status={request.status} />
@@ -441,7 +444,7 @@ export function RequestDetailPage({ id }: { id: string }) {
                 <p>{request.type} at {request.venue}, {request.city}</p>
                 <Button type="button" variant="outline">Open proposal PDF</Button>
               </section>
-              <Rules checks={request.rule_checks} />
+              {request.rule_checks && <Rules checks={request.rule_checks} />}
               <ScoreDetails request={request} />
               {request.rival_app && (
                 <section className="grid gap-1.5 rounded-lg border border-highlight p-4">

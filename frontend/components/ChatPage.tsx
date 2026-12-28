@@ -11,7 +11,7 @@ import { day } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // Change this to false when the conversation endpoints are ready.
-const USE_SAMPLE_CHAT = true;
+const USE_SAMPLE_CHAT = false;
 const POLL_INTERVAL = 5000;
 
 type Conversation = {

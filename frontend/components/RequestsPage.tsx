@@ -18,7 +18,7 @@ import { api } from "@/lib/api";
 import type { Status } from "@/lib/status";
 
 // Change this to false when the GET /requests endpoint is ready.
-const USE_SAMPLE_REQUESTS = true;
+const USE_SAMPLE_REQUESTS = false;
 
 type RequestsResponse = {
   counts: Record<Status, number>;

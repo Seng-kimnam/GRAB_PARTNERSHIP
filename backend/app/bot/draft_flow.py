@@ -664,7 +664,7 @@ def handle_confirm_button(
         step="menu",
         remove_keys=DRAFT_DATA_KEYS,
     )
-    # TODO FS3 1.5: tell_event for 'submitted' must not send RECEIVED again.
+    # tell_event skips the 'submitted' event, so RECEIVED is sent only here.
     next_prompt = queue_flow.next_queue_prompt(organizer_id)
     if next_prompt is not None:
         next_file, count = next_prompt

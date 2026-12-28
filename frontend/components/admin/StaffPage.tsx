@@ -10,7 +10,7 @@ import { day } from "@/lib/format";
 import { loadStaff } from "@/lib/staff";
 import { notify } from "@/lib/notifications";
 
-const USE_SAMPLE_DATA = true;
+const USE_SAMPLE_DATA = false;
 type StaffMember = { user_id: string; email: string; display_name: string; role: "admin" | "reviewer"; joined_at: string | null; disabled_at: string | null };
 const SAMPLE_STAFF: StaffMember[] = [
   { user_id: "00000000-0000-0000-0000-000000000001", email: "dara@example.com", display_name: "Dara", role: "admin", joined_at: "2027-01-10T09:00:00+07:00", disabled_at: null },

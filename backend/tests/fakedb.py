@@ -16,6 +16,10 @@ _ALTER_ADD_COL_RE = re.compile(
     r"alter\s+table\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+add\s+column\s+(?:if\s+not\s+exists\s+)?([^;]+);",
     re.IGNORECASE | re.DOTALL,
 )
+_ALTER_ADD_CHECK_RE = re.compile(
+    r"alter\s+table\s+(?:public\.)?([a-z_][a-z0-9_]*)\s+add\s+constraint\s+[a-z_][a-z0-9_]*\s+(check\s*\([^;]+\));",
+    re.IGNORECASE | re.DOTALL,
+)
 _ENUM_IN_RE = re.compile(
     r"\b(state|status|kind|sender|delivery)\s+in\s*\(([^)]+)\)",
     re.IGNORECASE | re.DOTALL,
@@ -150,6 +154,12 @@ def load_schema() -> dict[str, TableSchema]:
             schema = schemas.get(table_name)
             if schema is not None:
                 _register_column_def(schema, col_def)
+
+        # a later migration can replace a check, for example to allow a new job kind
+        for match in _ALTER_ADD_CHECK_RE.finditer(sql):
+            schema = schemas.get(match.group(1).lower())
+            if schema is not None:
+                _register_column_def(schema, match.group(2))
 
     return schemas
 

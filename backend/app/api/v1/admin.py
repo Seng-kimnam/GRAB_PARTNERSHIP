@@ -1,6 +1,6 @@
 """Admin pages. Every endpoint uses admin_only, see docs/API.md. Owner: FS1
 
-Not built yet: inviting staff (POST /admin/staff) and the dashboard.
+Not built yet: inviting staff (POST /admin/staff).
 """
 from uuid import UUID
 
@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.models.admin import BotAnswerIn, ScoringIn, SettingsIn, StaffPatchIn
 from app.security import Staff, admin_only
-from app.services import supabase
+from app.services import supabase, views
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -74,3 +74,9 @@ def change_staff(user_id: UUID, body: StaffPatchIn, staff: Staff = Depends(admin
     if not supabase.update_staff(str(user_id), body.role, body.disabled, staff.user_id):
         raise HTTPException(404, "not_found")
     return {"ok": True}
+
+
+@router.get("/dashboard")
+def dashboard(_: Staff = Depends(admin_only)) -> dict:
+    """Counts of what waits for staff, and the budget left this month."""
+    return views.dashboard()
