@@ -16,6 +16,7 @@ Settings.model_config["env_file"] = None  # never the real keys on this computer
 
 @pytest.fixture(autouse=True)
 def _new_minute():
-    """Every test starts with no messages counted."""
-    from app.services import limits
+    """Every test starts with no messages counted and a clean auth cache."""
+    from app.services import limits, supabase
     limits.forget_messages()
+    supabase.clear_auth_cache()

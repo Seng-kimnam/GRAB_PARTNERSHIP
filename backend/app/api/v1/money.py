@@ -17,13 +17,19 @@ FIELDS = ("version", "audience_fit", "mobility_demand", "measurable_value", "bra
 def budget(_: Staff = Depends(current_staff)) -> dict:
     # months follow Cambodia time, the same as budget_left() in the database
     now = datetime.now(ZoneInfo("Asia/Phnom_Penh"))
-    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+    settings_row, approved_rows, offer_rows, left = supabase.run_parallel(
+        supabase.get_settings,
+        lambda: supabase.approved_since(start),
+        supabase.open_offers,
+        supabase.budget_left,
+    )
     return {
         "month": now.strftime("%B %Y"),
-        "total": money(supabase.get_settings()["monthly_budget"]),
-        "agreed": money(sum(r["agreed_amount"] for r in supabase.approved_since(start.isoformat()))),
-        "held": money(sum(o["amount"] for o in supabase.open_offers())),
-        "left": money(supabase.budget_left()),
+        "total": money(settings_row["monthly_budget"]),
+        "agreed": money(sum(r["agreed_amount"] for r in approved_rows)),
+        "held": money(sum(o["amount"] for o in offer_rows)),
+        "left": money(left),
     }
 
 

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { money } from "@/lib/format";
 import { notify } from "@/lib/notifications";
+import { loadStaff } from "@/lib/staff";
 import { cn } from "@/lib/utils";
 
 // Change this to false when the budget and staff endpoints are ready.
@@ -23,7 +24,6 @@ type Settings = {
   contact_days: number;
   group_alerts: boolean;
 };
-type Staff = { role: "admin" | "reviewer" };
 
 const SAMPLE_BUDGET: Budget = { month: "February 2027", total: 25000, agreed: 4600, held: 3000, left: 17400 };
 const SAMPLE_SETTINGS: Settings = {
@@ -38,7 +38,7 @@ const SAMPLE_SETTINGS: Settings = {
 
 async function loadBudget() {
   if (USE_SAMPLE_DATA) return { budget: SAMPLE_BUDGET, settings: SAMPLE_SETTINGS, staff: { role: "admin" as const } };
-  const [budget, staff] = await Promise.all([api<Budget>("/budget"), api<Staff>("/me")]);
+  const [budget, staff] = await Promise.all([api<Budget>("/budget"), loadStaff()]);
   return { budget, staff, settings: undefined };
 }
 

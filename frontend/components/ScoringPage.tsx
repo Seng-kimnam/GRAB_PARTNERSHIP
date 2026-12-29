@@ -7,6 +7,7 @@ import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 import { notify } from "@/lib/notifications";
+import { loadStaff } from "@/lib/staff";
 
 // Change this to false when GET /scoring and /me are ready.
 const USE_SAMPLE_DATA = false;
@@ -20,7 +21,6 @@ type Scoring = {
   cities: string[];
   event_types: string[];
 };
-type Staff = { role: "admin" | "reviewer" };
 
 const SAMPLE_SCORING: Scoring = {
   audience_fit: 30,
@@ -34,7 +34,7 @@ const SAMPLE_SCORING: Scoring = {
 
 async function loadScoring() {
   if (USE_SAMPLE_DATA) return { scoring: SAMPLE_SCORING, staff: { role: "admin" as const } };
-  const [scoring, staff] = await Promise.all([api<Scoring>("/scoring"), api<Staff>("/me")]);
+  const [scoring, staff] = await Promise.all([api<Scoring>("/scoring"), loadStaff()]);
   return { scoring, staff };
 }
 

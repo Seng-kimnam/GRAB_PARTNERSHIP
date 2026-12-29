@@ -26,10 +26,13 @@ def _text(message: dict) -> str:
 @router.get("")
 def conversation_list(_: Staff = Depends(current_staff)) -> list[dict]:
     """Waiting first, then the newest."""
-    messages = supabase.recent_messages()  # newest first
-    open_ids = [c["organizer_id"] for c in supabase.conversations() if not c["archived_at"]]
-    people = {o["id"]: o for o in supabase.rows_in("organizers", "id,contact_name,org_name,channel,channel_name,email", "id", open_ids)}
-    proposals = supabase.rows_in("requests", "id,code,name,status,organizer_id,submitted_at", "organizer_id", open_ids)
+    messages, conv_rows = supabase.run_parallel(supabase.recent_messages, supabase.conversations)
+    open_ids = [c["organizer_id"] for c in conv_rows if not c["archived_at"]]
+    org_rows, proposals = supabase.run_parallel(
+        lambda: supabase.rows_in("organizers", "id,contact_name,org_name,channel,channel_name,email", "id", open_ids),
+        lambda: supabase.rows_in("requests", "id,code,name,status,organizer_id,submitted_at", "organizer_id", open_ids),
+    )
+    people = {o["id"]: o for o in org_rows}
     proposals.sort(key=lambda r: r["submitted_at"], reverse=True)
     items = []
     for organizer_id in open_ids:
@@ -50,10 +53,14 @@ def conversation_list(_: Staff = Depends(current_staff)) -> list[dict]:
 
 @router.get("/{organizer_id}/messages")
 def message_list(organizer_id: UUID, _: Staff = Depends(current_staff)) -> list[dict]:
-    organizer = supabase.rows_in("organizers", "id,contact_name,channel_name,email", "id", [str(organizer_id)])
+    oid = str(organizer_id)
+    organizer, raw_rows = supabase.run_parallel(
+        lambda: supabase.rows_in("organizers", "id,contact_name,channel_name,email", "id", [oid]),
+        lambda: supabase.recent_messages(oid),
+    )
     if not organizer:
         raise HTTPException(404, "not_found")
-    rows = supabase.recent_messages(str(organizer_id))[::-1]
+    rows = raw_rows[::-1]
     staff_ids = list({m["staff_id"] for m in rows if m.get("staff_id")})
     names = {s["user_id"]: s["display_name"] for s in supabase.rows_in("staff", "user_id,display_name", "user_id", staff_ids)}
 

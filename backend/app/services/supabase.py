@@ -1,12 +1,24 @@
 """The only file that talks to the database. Other files call these functions."""
+import base64
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from functools import lru_cache
+from threading import Lock
 
 import httpx
 from postgrest.exceptions import APIError
 from supabase import Client, ClientOptions, create_client
 
 from app.config import settings
+
+_POOL_LIMITS = httpx.Limits(max_connections=20, max_keepalive_connections=10)
+_QUERY_POOL = ThreadPoolExecutor(max_workers=8)
+_AUTH_CACHE_TTL = 60.0
+_AUTH_CACHE_MAX = 500
+_auth_cache: dict[str, tuple[str, float]] = {}
+_auth_lock = Lock()
 
 
 class RuleError(Exception):
@@ -22,8 +34,39 @@ RULES = {"not_found", "already_changed", "no_access", "details_missing", "date_h
 def db() -> Client:
     # HTTP/1.1, not the library's HTTP/2 (D-80). With HTTP/2 all threads share one connection. When Supabase closes it,
     # every write on it fails, and the library tries only reads again
-    web = httpx.Client(http2=False, timeout=30, follow_redirects=True)
+    web = httpx.Client(http2=False, timeout=30, follow_redirects=True, limits=_POOL_LIMITS)
     return create_client(settings().supabase_url, settings().supabase_secret_key, ClientOptions(httpx_client=web))
+
+
+@lru_cache
+def _auth_client() -> httpx.Client:
+    return httpx.Client(http2=False, timeout=10, limits=_POOL_LIMITS)
+
+
+def run_parallel(*calls):
+    """Run independent read-only DB calls concurrently on the shared HTTP/1.1 connection pool."""
+    if len(calls) <= 1:
+        return [fn() for fn in calls]
+    futures = [_QUERY_POOL.submit(fn) for fn in calls]
+    return [f.result() for f in futures]
+
+
+def _jwt_exp(token: str) -> float | None:
+    """Read the unverified exp claim only to cap cache lifetime; Supabase Auth still verifies the signature."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        exp = json.loads(base64.urlsafe_b64decode(padded)).get("exp")
+        return float(exp) if isinstance(exp, (int, float)) else None
+    except Exception:
+        return None
+
+
+def clear_auth_cache() -> None:
+    with _auth_lock:
+        _auth_cache.clear()
 
 
 def _rpc(name: str, args: dict):
@@ -37,13 +80,29 @@ def _rpc(name: str, args: dict):
 
 
 def user_id_from_token(token: str) -> str | None:
-    """Ask Supabase Auth whether the sign-in is still valid."""
-    r = httpx.get(
+    """Ask Supabase Auth whether the sign-in is still valid. Reuses the HTTP pool and caches valid tokens briefly."""
+    now = time.time()
+    with _auth_lock:
+        cached = _auth_cache.get(token)
+        if cached and cached[1] > now:
+            return cached[0]
+        if cached:
+            _auth_cache.pop(token, None)
+
+    r = _auth_client().get(
         f"{settings().supabase_url}/auth/v1/user",
         headers={"apikey": settings().supabase_secret_key, "Authorization": f"Bearer {token}"},
-        timeout=10,
     )
-    return r.json().get("id") if r.status_code == 200 else None
+    user_id = r.json().get("id") if r.status_code == 200 else None
+    if user_id:
+        exp = _jwt_exp(token)
+        until = min(now + _AUTH_CACHE_TTL, exp) if exp is not None else now + _AUTH_CACHE_TTL
+        if until > now:
+            with _auth_lock:
+                if len(_auth_cache) >= _AUTH_CACHE_MAX:
+                    _auth_cache.clear()
+                _auth_cache[token] = (user_id, until)
+    return user_id
 
 
 def get_staff(user_id: str) -> dict | None:
@@ -253,16 +312,18 @@ def get_request(request_id: str) -> dict | None:
 
 
 def get_file(file_id: str) -> dict | None:
-    rows = db().table("proposal_files").select("id,r2_key,file_name,ai_result").eq("id", file_id).limit(1).execute().data
+    rows = db().table("proposal_files").select("id,r2_key,file_name,ai_result,sha256").eq("id", file_id).limit(1).execute().data
     return rows[0] if rows else None
 
 
-def requests_with_same_pdf(request_id: str, file_id: str) -> list[dict]:
+def requests_with_same_pdf(request_id: str, file_id: str, sha256: str | None = None) -> list[dict]:
     """Other requests made from exactly the same PDF, from any organizer. Only for staff (D-74)."""
-    mine = db().table("proposal_files").select("sha256").eq("id", file_id).limit(1).execute().data
-    if not mine or not mine[0].get("sha256"):
+    if sha256 is None:
+        mine = db().table("proposal_files").select("sha256").eq("id", file_id).limit(1).execute().data
+        sha256 = mine[0].get("sha256") if mine else None
+    if not sha256:
         return []
-    files = db().table("proposal_files").select("id").eq("sha256", mine[0]["sha256"]).execute().data
+    files = db().table("proposal_files").select("id").eq("sha256", sha256).execute().data
     rows = rows_in("requests", "id,code", "file_id", [f["id"] for f in files])
     return sorted(({"id": r["id"], "code": r["code"]} for r in rows if r["id"] != request_id), key=lambda r: r["code"])
 

@@ -26,11 +26,17 @@ def _note(status: str, status_at: str) -> str:
 
 
 def request_list(status: str | None, q: str, sort: str) -> dict:
-    rows = supabase.all_requests()
+    rows, newest = supabase.run_parallel(supabase.all_requests, supabase.newest_rules)
     counts = {s: sum(r["status"] == s for r in rows) for s in STATUSES}
-    organizers = {o["id"]: o for o in supabase.rows_in("organizers", "id,org_name", "id", list({r["organizer_id"] for r in rows}))}
-    packaged = {p["request_id"] for p in supabase.rows_in("request_packages", "request_id", "request_id", [r["id"] for r in rows])}
-    low = supabase.newest_rules()["low_score_below"]
+    organizer_ids = list({r["organizer_id"] for r in rows})
+    request_ids = [r["id"] for r in rows]
+    org_rows, pkg_rows = supabase.run_parallel(
+        lambda: supabase.rows_in("organizers", "id,org_name", "id", organizer_ids),
+        lambda: supabase.rows_in("request_packages", "request_id", "request_id", request_ids),
+    )
+    organizers = {o["id"]: o for o in org_rows}
+    packaged = {p["request_id"] for p in pkg_rows}
+    low = newest["low_score_below"]
     items = [{
         "id": r["id"], "code": r["code"], "name": r["name"],
         "organizer": (organizers.get(r["organizer_id"]) or {}).get("org_name") or r["org_name"],
@@ -54,17 +60,29 @@ def request_detail(request_id: str) -> dict | None:
     if not r:
         return None
     one = [request_id]
-    packages = supabase.rows_in("request_packages", "id,position,name,amount,includes", "request_id", one)
-    offers = sorted(supabase.rows_in("offers", "*", "request_id", one), key=lambda o: o["created_at"])
-    events = sorted(supabase.rows_in("request_events", "*", "request_id", one), key=lambda e: e["id"])
-    messages = sorted(supabase.rows_in("messages", "id,kind,body,needs_reply", "request_id", one), key=lambda m: m["id"])
+    packages, raw_offers, raw_events, raw_messages, organizer, file_row, rules, left = supabase.run_parallel(
+        lambda: supabase.rows_in("request_packages", "id,position,name,amount,includes", "request_id", one),
+        lambda: supabase.rows_in("offers", "*", "request_id", one),
+        lambda: supabase.rows_in("request_events", "*", "request_id", one),
+        lambda: supabase.rows_in("messages", "id,kind,body,needs_reply", "request_id", one),
+        lambda: supabase.rows_in("organizers", "id,contact_name,org_name,phone", "id", [r["organizer_id"]]),
+        lambda: supabase.get_file(r["file_id"]),
+        lambda: supabase.rules_version(r["rules_version"]) if r["rules_version"] else None,
+        supabase.budget_left,
+    )
+    offers = sorted(raw_offers, key=lambda o: o["created_at"])
+    events = sorted(raw_events, key=lambda e: e["id"])
+    messages = sorted(raw_messages, key=lambda m: m["id"])
     staff_ids = list({e["staff_id"] for e in events if e["staff_id"]})
-    names = {s["user_id"]: s["display_name"] for s in supabase.rows_in("staff", "user_id,display_name", "user_id", staff_ids)}
-    organizer = supabase.rows_in("organizers", "id,contact_name,org_name,phone", "id", [r["organizer_id"]])
+    file_sha256 = (file_row or {}).get("sha256")
+    staff_rows, same_pdf = supabase.run_parallel(
+        lambda: supabase.rows_in("staff", "user_id,display_name", "user_id", staff_ids),
+        lambda: supabase.requests_with_same_pdf(r["id"], r["file_id"], sha256=file_sha256) if file_sha256 else [],
+    )
+    names = {s["user_id"]: s["display_name"] for s in staff_rows}
     who = organizer[0] if organizer else {}
-    result = (supabase.get_file(r["file_id"]) or {}).get("ai_result")
+    result = (file_row or {}).get("ai_result")
     read = ProposalRead.model_validate(result) if result else None
-    rules = supabase.rules_version(r["rules_version"]) if r["rules_version"] else None
     offer = offers[-1] if offers else None
     said = next((m for m in reversed(messages) if m["needs_reply"] and m["kind"] in ("typed_offer", "counter_offer")), None)
     approval = next((e for e in reversed(events) if e["kind"] in ("approved", "offer_accepted")), None)
@@ -79,7 +97,7 @@ def request_detail(request_id: str) -> dict | None:
         "asked": money(r["support_amount"]), "note": r["support_note"],
         "packages": [{"id": p["id"], "name": p["name"], "amount": money(p["amount"]), "includes": p["includes"]}
                      for p in sorted(packages, key=lambda p: p["position"])],
-        "same_pdf": supabase.requests_with_same_pdf(r["id"], r["file_id"]),   # only a warning for staff (D-74)
+        "same_pdf": same_pdf,   # only a warning for staff (D-74)
         "rival_app": read.rival_app if read else None,
         "score": r["score"], "score_parts": r["score_parts"],
         "score_notes": scoring.score_notes(read.score_facts) if read else None,
@@ -94,7 +112,7 @@ def request_detail(request_id: str) -> dict | None:
         "organizer": {"id": r["organizer_id"], "name": who.get("contact_name") or r["contact_name"],
                       "org": who.get("org_name") or r["org_name"], "phone": who.get("phone") or r["phone"]},
         "agreed": agreed,
-        "budget_left": money(supabase.budget_left()),
+        "budget_left": money(left),
         "history": [{"at": e["created_at"], "text": HISTORY[e["kind"]], "by": names.get(e["staff_id"])} for e in events],
     }
 
@@ -103,12 +121,16 @@ OPEN = ("submitted", "info", "offered", "in_discussion")   # still need a decisi
 
 
 def dashboard() -> dict:
-    rows = supabase.request_counts()
-    low = supabase.newest_rules()["low_score_below"]
+    rows, newest, left = supabase.run_parallel(
+        supabase.request_counts,
+        supabase.newest_rules,
+        supabase.budget_left,
+    )
+    low = newest["low_score_below"]
     return {
         "waiting_review": sum(r["status"] == "submitted" for r in rows),
         "waiting_info": sum(r["status"] == "info" for r in rows),
         "open_offers": sum(r["status"] == "offered" for r in rows),
         "low_scores": sum(r["status"] in OPEN and r["score"] is not None and r["score"] < low for r in rows),
-        "budget_left": money(supabase.budget_left()),
+        "budget_left": money(left),
     }

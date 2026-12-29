@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 import { proxyApiRequest } from "@/lib/api-proxy";
 
+export const runtime = "edge";
+
 type RouteParams = {
   params: Promise<{ path: string[] }>;
 };

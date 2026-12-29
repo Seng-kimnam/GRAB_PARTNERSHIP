@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { notify } from "@/lib/notifications";
+import { clearStaffCache } from "@/lib/staff";
 import { supabase } from "@/lib/supabase";
 
 /** Sends people without a sign-in to /login. The real protection is in the backend. */
@@ -12,9 +13,13 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const { data } = supabase().auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase().auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT" || event === "USER_UPDATED") clearStaffCache();
       setReady(!!session);
-      if (!session) router.replace("/login");
+      if (!session) {
+        clearStaffCache();
+        router.replace("/login");
+      }
     });
     return () => data.subscription.unsubscribe();
   }, [router]);
@@ -27,6 +32,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       notify.error("We couldn't sign you out. Please try again.");
       return;
     }
+    clearStaffCache();
     notify.success("Signed out successfully.");
     router.replace("/login");
   }
